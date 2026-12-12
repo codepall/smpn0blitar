@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seed } from "./data/seed";
-import type { AppData, SchoolProfile, ServiceSettings } from "./types";
+import type { AppData, BankQuestion, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
 import { db } from "./firebase";
 import { doc, onSnapshot, setDoc } from "firebase/firestore";
 
@@ -39,6 +39,36 @@ export function migrate(parsed: any): AppData {
   for (const c of seed.classes) if (!classMap.has(c.id)) classMap.set(c.id, c);
   merged.classes = [...classMap.values()];
   if (!merged.schedule || !Array.isArray(merged.schedule)) merged.schedule = seed.schedule;
+
+  // Kelompokkan soal lama ke paket tanpa menghapus butir soal.
+  const packageList: QuestionPackage[] = Array.isArray(merged.questionPackages) ? merged.questionPackages : [];
+  const packageById = new Map(packageList.map((p) => [p.id, p]));
+  const packageByKey = new Map(packageList.map((p) => [`${p.subject}|${p.level}`, p]));
+  const packages = [...packageList];
+  const packageFor = (subject: string, level: string) => {
+    const key = `${subject}|${level}`;
+    const found = packageByKey.get(key);
+    if (found) return found;
+    const id = `qp-${subject}-${level}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const created: QuestionPackage = {
+      id: packageById.has(id) ? `${id}-${packages.length + 1}` : id,
+      name: `Paket ${subject} ${level}`,
+      subject,
+      level: level as QuestionPackage["level"],
+      description: "Paket soal lama. Ubah nama dan tujuan sesuai kebutuhan.",
+      createdAt: new Date().toISOString(),
+    };
+    packages.push(created);
+    packageByKey.set(key, created);
+    packageById.set(created.id, created);
+    return created;
+  };
+  merged.questionPackages = packages;
+  merged.bankQuestions = (merged.bankQuestions ?? []).map((q: BankQuestion) => {
+    if (q.packageId && packageById.has(q.packageId)) return q;
+    const pkg = packageFor(q.subject || "Umum", q.level || "Kelas 7");
+    return { ...q, packageId: pkg.id };
+  });
   if (Array.isArray(merged.users)) {
     merged.users = merged.users.map((u: any) => (u.role === "Siswa" ? { ...u, role: "Murid" } : u));
   }

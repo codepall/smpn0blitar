@@ -78,7 +78,7 @@ export const downloadQuestionTemplate = () => {
   ws["!cols"] = HEADERS.map((h) => ({ wch: Math.max(12, h.length + 4) }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Template_Soal");
-  XLSX.writeFile(wb, "template-bank-soal-smpn2-blitar.xlsx");
+  XLSX.writeFile(wb, "template-bank-soal.xlsx");
 };
 
 export const parseQuestionExcel = async (file: File, fallbackAuthor: string): Promise<BankQuestion[]> => {

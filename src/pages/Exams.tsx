@@ -46,7 +46,7 @@ const blankExam = (): Exam => ({
   id: "", title: "", subject: "Matematika", classId: "", classIds: [], level: "Semua", type: "PTS",
   date: "", start: "07:30", end: "", duration: 90, questions: 30,
   status: "Terjadwal", token: genExamToken(), teacherId: "",
-  kkm: 75, shuffle: true, showResult: false, shuffleChoices: false,
+  kkm: 75, shuffle: true, showResult: false, shuffleChoices: false, packageId: "",
 });
 
 const blankQuestion = (examId: string): ExamQuestion => ({
@@ -88,7 +88,7 @@ const shuffledOrder = (questionId: string, studentId: string, examId: string, n:
 };
 
 export default function Exams() {
-  const { data, save, remove, notify } = useStore();
+  const { data, save, remove, replace, notify } = useStore();
   const [view, setView] = useState<"ujian" | "hasil" | "bank">("ujian");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | Exam["status"]>("all");
@@ -98,9 +98,6 @@ export default function Exams() {
   );
   const [bankExam, setBankExam] = useState<Exam | null>(null);
   const [qDraft, setQDraft] = useState<ExamQuestion | null>(null);
-  const [packetCount, setPacketCount] = useState(10);
-  const [packetPoints, setPacketPoints] = useState(2);
-  const [packetType, setPacketType] = useState<QuestionType>("Pilihan Ganda");
   const qRef = useRef<HTMLTextAreaElement>(null);
   const [takeExam, setTakeExam] = useState<Exam | null>(null);
   const [takeStudentId, setTakeStudentId] = useState("");
@@ -222,16 +219,48 @@ export default function Exams() {
     if (editing.duration < 10) return notify("Durasi minimal 10 menit.", "error");
     const end = editing.end?.trim() || defaultExamEnd(editing.date);
     const title = editing.title.trim() || `${editing.type} ${editing.subject}`;
+    const id = editing.id || uid("ex");
+    const previous = editing.id ? data.exams.find((x) => x.id === editing.id) : null;
+    const selectedPackage = data.questionPackages.find((p) => p.id === editing.packageId);
+    const packageQuestions = selectedPackage
+      ? data.bankQuestions.filter((q) => q.packageId === selectedPackage.id)
+      : [];
+    const owned = questionsOf(id);
+    const packageChanged = Boolean(selectedPackage && selectedPackage.id !== previous?.packageId);
+    const shouldLoadPackage = Boolean(selectedPackage) && packageQuestions.length > 0 && (!editing.id || packageChanged || owned.length === 0);
+    if (shouldLoadPackage && owned.length > 0 && packageChanged) {
+      if (!window.confirm(`Ganti soal ujian dengan ${packageQuestions.length} soal dari paket "${selectedPackage!.name}"? Soal lama di ujian ini akan diganti.`)) return;
+    }
     save("exams", {
       ...editing,
-      id: editing.id || uid("ex"),
+      id,
       title,
       classId: "",
       classIds: [],
       teacherId: editing.teacherId || data.teachers[0]?.id || "",
       end,
+      questions: packageQuestions.length || editing.questions,
+      packageId: selectedPackage?.id ?? "",
     });
-    notify(editing.id ? "Ujian diperbarui." : `Ujian "${title}" dibuat.`);
+    if (shouldLoadPackage) {
+      const copies: ExamQuestion[] = packageQuestions.map((q) => ({
+        id: uid("eq"),
+        examId: id,
+        type: q.type,
+        level: q.level,
+        text: q.text,
+        options: q.options,
+        image: q.image,
+        optionImages: q.optionImages,
+        answer: q.answer,
+        points: q.points,
+        explanation: q.explanation,
+      }));
+      replace("examQuestions", [...data.examQuestions.filter((q) => q.examId !== id), ...copies]);
+      notify(`${copies.length} soal dari paket "${selectedPackage!.name}" dimuat ke ujian.`);
+    } else {
+      notify(editing.id ? "Ujian diperbarui." : `Ujian "${title}" dibuat.`);
+    }
     setEditing(null);
   };
 
@@ -329,55 +358,13 @@ export default function Exams() {
         <PageHeader
           eyebrow="Layanan E-Sekolah"
           title={`Bank Soal — ${bankExam.title}`}
-          description={`${bankExam.subject} · ${examQuestions.length} soal · ${totalPoints} poin`}
+          description={`${bankExam.subject} · ${examQuestions.length} soal · ${totalPoints} poin${bankExam.packageId ? ` · Paket ${data.questionPackages.find((p) => p.id === bankExam.packageId)?.name ?? "bank soal"}` : ""}`}
           action={
             <Button variant="ghost" onClick={() => { setBankExam(null); setQDraft(null); }}>
               <X size={16} /> Kembali
             </Button>
           }
         />
-
-        <Card className="p-4 md:p-5 mb-5">
-          <div className="flex flex-col lg:flex-row gap-3 lg:items-end">
-            <div className="flex-1">
-              <p className="text-sm font-medium text-slate-100 mb-2">Buat paket soal sekaligus</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Field label="Jumlah soal">
-                  <input type="number" min={1} className="input" value={packetCount} onChange={(e) => setPacketCount(Number(e.target.value))} />
-                </Field>
-                <Field label="Poin per soal">
-                  <input type="number" min={1} className="input" value={packetPoints} onChange={(e) => setPacketPoints(Number(e.target.value))} />
-                </Field>
-                <Field label="Tipe soal">
-                  <select className="input" value={packetType} onChange={(e) => setPacketType(e.target.value as QuestionType)}>
-                    {questionTypes.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </Field>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-2">
-                Total poin paket: {packetCount * packetPoints}. Sistem membuat soal kosong yang bisa diisi satu per satu.
-              </p>
-            </div>
-            <Button onClick={() => {
-              if (packetCount < 1) return notify("Jumlah soal minimal 1.", "error");
-              for (let i = 0; i < packetCount; i++) {
-                save("examQuestions", {
-                  id: uid("eq"),
-                  examId: bankExam.id,
-                  type: packetType,
-                  text: "",
-                  options: packetType === "Pilihan Ganda" || packetType === "PG Kompleks" ? ["", "", "", ""] : [],
-                  answer: packetType === "Benar/Salah" ? "Benar" : packetType === "PG Kompleks" ? "" : packetType === "Isian Singkat" || packetType === "Uraian" ? "" : "A",
-                  points: packetPoints,
-                  explanation: "",
-                });
-              }
-              notify(`${packetCount} soal dibuat (${packetCount * packetPoints} poin).`);
-            }}>
-              <Plus size={15} /> Buat Paket Soal
-            </Button>
-          </div>
-        </Card>
 
         {qDraft ? (
           <Card className="p-4 md:p-5 mb-5">
@@ -655,7 +642,7 @@ export default function Exams() {
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
                     <p className="text-slate-500">Bank soal</p>
                     <p className="text-slate-200 mt-0.5">{bankCount(e)} butir</p>
-                    <p className="text-slate-500 text-[11px]">{totalPoints ? `${totalPoints} poin` : "belum ada poin"}</p>
+                    <p className="text-slate-500 text-[11px]">{e.packageId ? data.questionPackages.find((p) => p.id === e.packageId)?.name ?? "Paket" : (totalPoints ? `${totalPoints} poin` : "belum ada poin")}</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
                     <p className="text-slate-500">Peserta</p>
@@ -843,6 +830,27 @@ export default function Exams() {
                   {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </Field>
+              <Field label="Paket soal dari bank">
+                <select
+                  className="input"
+                  value={editing.packageId ?? ""}
+                  onChange={(e) => {
+                    const pkg = data.questionPackages.find((p) => p.id === e.target.value);
+                    setEditing({
+                      ...editing,
+                      packageId: e.target.value,
+                      subject: pkg?.subject ?? editing.subject,
+                      level: pkg?.level ?? editing.level,
+                    });
+                  }}
+                >
+                  <option value="">Tanpa paket (susun manual)</option>
+                  {data.questionPackages.map((p) => {
+                    const count = data.bankQuestions.filter((q) => q.packageId === p.id).length;
+                    return <option key={p.id} value={p.id}>{p.name} — {p.subject} · {p.level} · {count} soal</option>;
+                  })}
+                </select>
+              </Field>
               <Field label="Jenjang sasaran (opsional)">
                 <select className="input" value={editing.level ?? "Semua"} onChange={(e) => setEditing({ ...editing, level: e.target.value as Exam["level"] })}>
                   <option value="Semua">Semua jenjang</option>
@@ -916,7 +924,7 @@ export default function Exams() {
             </div>
 
             <p className="text-[11px] text-slate-500">
-              Jumlah soal diambil dari bank soal. Buka tombol “Soal” pada kartu ujian untuk menambah butir soal.
+              Pilih paket bank soal agar soal otomatis dimuat ke ujian. Buka tombol “Soal” pada kartu ujian untuk memeriksa butir soal.
             </p>
 
             <div className="flex justify-end gap-2 pt-2">

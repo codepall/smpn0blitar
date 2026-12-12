@@ -103,6 +103,7 @@ classes: [
   presenceEntries: [],
   parentNotices: [],
   conductRecords: [],
+  questionPackages: [],
   bankQuestions: [],
   bookLoans: [],
   calendarEvents: [],

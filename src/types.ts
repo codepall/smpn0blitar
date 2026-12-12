@@ -189,6 +189,17 @@ export interface UserAccount {
   studentId?: string;
 }
 
+/** Paket soal di bank soal. Satu paket punya satu mapel dan satu jenjang. */
+export interface QuestionPackage {
+  id: string;
+  name: string;
+  subject: string;
+  level: "Kelas 7" | "Kelas 8" | "Kelas 9";
+  /** Tujuan atau keterangan singkat paket. */
+  description: string;
+  createdAt: string;
+}
+
 export type ExamStatus = "Draft" | "Terjadwal" | "Berlangsung" | "Selesai";
 
 export interface Exam {
@@ -219,6 +230,8 @@ export interface Exam {
   shuffleChoices?: boolean;
   /** Tampilkan nilai ke peserta setelah dikumpulkan. */
   showResult?: boolean;
+  /** Paket bank soal yang dipakai ujian ini. */
+  packageId?: string;
 }
 
 export type QuestionType = "Pilihan Ganda" | "PG Kompleks" | "Benar/Salah" | "Isian Singkat" | "Uraian";
@@ -296,6 +309,8 @@ export interface ConductRecord {
 
 export interface BankQuestion {
   id: string;
+  /** Paket soal tempat butir ini dikelompokkan. */
+  packageId?: string;
   subject: string;
   level: "Kelas 7" | "Kelas 8" | "Kelas 9";
   type: QuestionType;
@@ -501,6 +516,8 @@ export interface AppData {
   presenceEntries: PresenceEntry[];
   parentNotices: ParentNotice[];
   conductRecords: ConductRecord[];
+  /** Paket pengelompokan bank soal. */
+  questionPackages: QuestionPackage[];
   bankQuestions: BankQuestion[];
   bookLoans: BookLoan[];
   calendarEvents: CalendarEvent[];
