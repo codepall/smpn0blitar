@@ -1,0 +1,237 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ink-950 text-slate-200 font-sans antialiased;
+  background-image:
+    radial-gradient(900px 520px at 8% -10%, rgba(91, 96, 214, 0.07), transparent 62%),
+    radial-gradient(860px 560px at 98% -6%, rgba(0, 165, 239, 0.05), transparent 62%),
+    radial-gradient(760px 520px at 50% 118%, rgba(91, 96, 214, 0.05), transparent 62%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgba(91, 96, 214, 0.18);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #dfe2ec;
+  border-radius: 999px;
+  border: 2px solid #f7f8fc;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c8cddc;
+}
+
+@layer components {
+  .glass {
+    @apply bg-ink-900 border;
+    border-color: rgba(23, 26, 43, 0.07);
+  }
+  .card {
+    @apply glass rounded-2xl shadow-luxe;
+  }
+  /* Headings use a sans family, so they need weight and tight tracking. */
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.022em;
+  }
+  .gold-text {
+    background: linear-gradient(120deg, #6d72e2 0%, #565bd2 50%, #3f44a8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .hairline {
+    border-color: rgba(23, 26, 43, 0.08);
+  }
+  .input {
+    @apply w-full rounded-xl bg-white border px-3.5 py-2.5 text-sm text-slate-100
+      placeholder:text-slate-500 outline-none transition
+      focus:border-gold-500/60 focus:ring-2 focus:ring-gold-500/15;
+    border-color: rgba(23, 26, 43, 0.13);
+  }
+  .label {
+    @apply block text-[11px] uppercase tracking-[0.14em] text-slate-400 mb-1.5 font-medium;
+  }
+  .table-row {
+    @apply border-b transition-colors hover:bg-white/[0.03];
+    border-color: rgba(23, 26, 43, 0.07);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Ringan: hanya warna, bayangan, dan transform yang dianimasikan. */
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 0.8, 0.24, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  /* Tombol status presensi: warna jelas saat dipilih. */
+  .status-pill {
+    @apply inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition active:scale-[0.96];
+  }
+}
+
+/* Kartu siswa dapat dicetak sendiri. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-card,
+  .print-card * {
+    visibility: visible;
+  }
+  .print-card {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    box-shadow: none;
+  }
+}
+
+/* ---- Light theme corrections -------------------------------------------
+   These rules are unlayered, so they win over Tailwind's utility layer.
+   They turn the opaque white overlays into soft navy tints on light cards,
+   and keep the accent text readable on a pale background. */
+
+.border-white\/10 { border-color: rgba(23, 26, 43, 0.11); }
+.border-white\/15 { border-color: rgba(23, 26, 43, 0.15); }
+.border-white\/20 { border-color: rgba(23, 26, 43, 0.19); }
+.border-white\/\[0\.05\] { border-color: rgba(23, 26, 43, 0.06); }
+.border-white\/\[0\.06\] { border-color: rgba(23, 26, 43, 0.07); }
+.border-white\/\[0\.07\] { border-color: rgba(23, 26, 43, 0.09); }
+
+.bg-white\/\[0\.02\] { background-color: rgba(23, 26, 43, 0.025); }
+.bg-white\/\[0\.03\] { background-color: rgba(23, 26, 43, 0.032); }
+.bg-white\/\[0\.04\] { background-color: rgba(23, 26, 43, 0.04); }
+.bg-white\/\[0\.05\] { background-color: rgba(23, 26, 43, 0.05); }
+.bg-white\/\[0\.06\] { background-color: rgba(23, 26, 43, 0.06); }
+.bg-white\/\[0\.07\] { background-color: rgba(23, 26, 43, 0.07); }
+
+.hover\:bg-white\/\[0\.03\]:hover { background-color: rgba(23, 26, 43, 0.035); }
+.hover\:bg-white\/\[0\.04\]:hover { background-color: rgba(23, 26, 43, 0.045); }
+.hover\:bg-white\/\[0\.05\]:hover { background-color: rgba(23, 26, 43, 0.055); }
+.hover\:bg-white\/\[0\.06\]:hover { background-color: rgba(23, 26, 43, 0.065); }
+
+.text-ink-950 { color: #101223; }
+.text-ink-950\/70 { color: rgba(16, 18, 35, 0.7); }
+
+/* Accent text: a deeper indigo so it stays readable on white cards. */
+.text-gold-200 { color: #3c419f; }
+.text-gold-300 { color: #4a4fbf; }
+.text-gold-400 { color: #5257c9; }
+.text-gold-400\/90 { color: rgba(82, 87, 201, 0.9); }
+.text-gold-500 { color: #4a4fb5; }
+.text-gold-500\/70 { color: rgba(74, 79, 181, 0.75); }
+.text-gold-500\/80 { color: rgba(74, 79, 181, 0.85); }
+.text-gold-500\/85 { color: rgba(74, 79, 181, 0.9); }
+.hover\:text-gold-300:hover { color: #353a96; }
+
+/* Pastel accent text needs a deeper shade to stay readable on light cards. */
+.text-emerald-300 { color: #047857; }
+.text-emerald-400 { color: #059669; }
+.text-rose-300 { color: #be123c; }
+.text-rose-400 { color: #e11d48; }
+.text-sky-300 { color: #0369a1; }
+.text-sky-400 { color: #0284c7; }
+.text-amber-300 { color: #b45309; }
+.text-violet-300 { color: #6d28d9; }
+.hover\:text-sky-300:hover { color: #075985; }
+.hover\:text-rose-300:hover { color: #9f1239; }
+
+/* Modal / drawer scrims stay dark so the light page keeps depth. */
+.bg-ink-950\/80 { background-color: rgba(19, 22, 38, 0.4); }
+
+/* ---- Public sites: senada dengan website administrasi -------------------
+   Tema terang indigo, sama dengan panel administrator. */
+.ref-site {
+  --ref-bg: #F7F8FC;
+  --ref-text: #171A2B;
+  --ref-muted: #6B7280;
+  --ref-accent: #5B60D6;
+  --ref-line: #E2E5EE;
+  --ref-surface: #FFFFFF;
+  background: var(--ref-bg);
+  color: var(--ref-text);
+  font-family: "Plus Jakarta Sans", Segoe UI, system-ui, sans-serif;
+  min-height: 100vh;
+  color-scheme: light;
+}
+.ref-site .ref-wrap { width: min(1200px, 100% - 2.5rem); margin-inline: auto; }
+.ref-site .ref-line { border-color: var(--ref-line); }
+.ref-site .ref-muted { color: var(--ref-muted); }
+.ref-site .ref-accent { color: var(--ref-accent); }
+.ref-site .ref-card {
+  background: var(--ref-surface);
+  border: 1px solid var(--ref-line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(23,26,43,0.04), 0 18px 40px -30px rgba(23,26,43,0.28);
+}
+.ref-site .ref-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 8px 14px; border-radius: 9px;
+  border: 1px solid #E2E5EE; background: var(--ref-surface); color: var(--ref-text);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.ref-site .ref-btn:hover { border-color: var(--ref-accent); color: var(--ref-accent); }
+.ref-site .ref-btn-primary { background: var(--ref-accent); border-color: var(--ref-accent); color: #FFFFFF; }
+.ref-site .ref-btn-primary:hover { background: #464CB9; color: #FFFFFF; }
+.ref-site .ref-btn-soft { background: #EFF1F7; border-color: #E2E5EE; color: var(--ref-accent); }
+.ref-site .ref-input {
+  width: 100%; border-radius: 9px; border: 1px solid #E2E5EE;
+  background: #FFFFFF; color: var(--ref-text); padding: 10px 12px;
+  font-size: 14px; outline: none;
+}
+.ref-site .ref-input::placeholder { color: #A2A8B6; }
+.ref-site .ref-input:focus { border-color: var(--ref-accent); box-shadow: 0 0 0 2px rgba(91,96,214,.15); }
+.ref-site h1 { letter-spacing: -0.022em; line-height: 1.05; font-weight: 700; color: #171A2B; }
+.ref-site h2, .ref-site h3 { letter-spacing: -0.015em; color: #171A2B; }
