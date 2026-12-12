@@ -1,4 +1,4 @@
-# SMPN 2 Blitar — Sistem Informasi Sekolah
+# SMPN 0 Blitar — Sistem Informasi Sekolah
 
 Aplikasi web manajemen sekolah (akademik, E-Ujian, E-Presensi, E-Rapor, perpustakaan, kantin, UKS, ekstrakurikuler) berbasis React + Vite.
 
@@ -9,7 +9,8 @@ Aplikasi web manajemen sekolah (akademik, E-Ujian, E-Presensi, E-Rapor, perpusta
 - Tailwind CSS
 - react-router-dom
 - xlsx (ekspor Excel)
-- Penyimpanan data: `localStorage` browser (kunci `smpn2-blitar-v9`)
+- Penyimpanan data: Firebase Firestore
+- Login: Firebase Authentication
 
 ## Prasyarat
 
@@ -31,7 +32,7 @@ npm install
 npm run dev
 ```
 
-Buka `http://localhost:3000` di browser. Login admin bawaan: `admin` / `12345678`.
+Buka `http://localhost:3000` di browser. Buat akun admin pertama melalui form login.
 
 ## Build produksi
 
@@ -51,11 +52,11 @@ npm run preview
 - `src/publik/` — situs publik (Kantin, UKS, Perpustakaan).
 - `src/eujian/` — portal E-Ujian siswa.
 - `src/data/seed.ts` — data awal (akun admin + struktur pengurus placeholder).
-- `src/store.tsx` — penyimpanan data di `localStorage`.
+- `src/store.tsx` — penyimpanan data di Firebase Firestore.
 
 ## Catatan data
 
-Data disimpan di `localStorage` browser per perangkat. Data tidak tersinkron antar perangkat dan bisa hilang jika cache browser dibersihkan. Untuk penggunaan nyata (multi-user, permanen), rencanakan migrasi ke backend + database (misalnya Convex, Supabase, atau server sendiri).
+Data disimpan di Firebase Firestore dan tersinkron antar perangkat. Login menggunakan Firebase Authentication.
 
 ## Push ke GitHub
 
@@ -142,9 +143,9 @@ jobs:
 ## Catatan deploy
 
 - Aplikasi ini adalah SPA dengan beberapa entry HTML (`index.html`, `portal-e-ujian.html`, `publik.html`, dll.). Pastikan `base` sesuai nama repository.
-- Karena data di `localStorage`, setiap pengguna melihat data perangkatnya sendiri.
+- Data tersinkron melalui Firebase Firestore.
 - Untuk multi-user/permanen, pertimbangkan migrasi ke backend + database.
 
 ## Lisensi
 
-Hak cipta SMPN 2 Blitar.
+Hak cipta SMPN 0 Blitar.

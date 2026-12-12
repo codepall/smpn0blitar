@@ -75,7 +75,7 @@ export default function Home() {
               Tahun Pelajaran {profile.academicYear}
             </p>
             <h1 className="mt-3 text-4xl md:text-6xl">
-              SMP Negeri 2
+              SMPN 0
               <br />
               Blitar
             </h1>

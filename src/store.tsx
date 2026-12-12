@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seed } from "./data/seed";
 import type { AppData, SchoolProfile, ServiceSettings } from "./types";
+import { db } from "./firebase";
+import { doc, onSnapshot, setDoc } from "firebase/firestore";
 
 export const STORAGE_KEY = "smpn2-blitar-v9";
-const KEY = STORAGE_KEY;
-// Kunci lama dibuang agar kuota localStorage tidak penuh.
-const LEGACY_KEYS = ["smpn2-blitar-v1", "smpn2-blitar-v2", "smpn2-blitar-v3", "smpn2-blitar-v4", "smpn2-blitar-v5", "smpn2-blitar-v6", "smpn2-blitar-v7", "smpn2-blitar-v8", "smpn2-blitar-v10", "nusantara-school-v1"];
+const DOC_PATH = "schools/main";
 
 type ListKey = {
   [K in keyof AppData]: AppData[K] extends Array<any> ? K : never;
@@ -19,6 +19,7 @@ interface Toast {
 
 interface StoreContext {
   data: AppData;
+  ready: boolean;
   save: <K extends ListKey>(key: K, item: AppData[K][number]) => void;
   replace: <K extends ListKey>(key: K, items: AppData[K]) => void;
   remove: <K extends ListKey>(key: K, id: string) => void;
@@ -32,80 +33,75 @@ interface StoreContext {
 
 const Ctx = createContext<StoreContext | null>(null);
 
-function load(): AppData {
-  LEGACY_KEYS.forEach((k) => {
-    try {
-      localStorage.removeItem(k);
-    } catch {
-      /* ignore */
-    }
-  });
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.students && parsed.profile) {
-        // Isi modul baru bila data tersimpan berasal dari versi lama.
-        const merged = { ...seed, ...parsed } as AppData;
-        // Pastikan kelas 7A–9I selalu ada (gabung berdasarkan id, jangan duplikat).
-        const classMap = new Map<string, any>((merged.classes || []).map((c: any) => [c.id, c]));
-        for (const c of seed.classes) if (!classMap.has(c.id)) classMap.set(c.id, c);
-        merged.classes = [...classMap.values()];
-        // Jangan hapus data jadwal yang sudah ada.
-        if (!merged.schedule || !Array.isArray(merged.schedule)) merged.schedule = seed.schedule;
-        // Migrasi peran lama "Siswa" ke "Murid".
-        if (Array.isArray(merged.users)) {
-          merged.users = merged.users.map((u: any) => (u.role === "Siswa" ? { ...u, role: "Murid" } : u));
-        }
-        // Migrasi nama sekolah lama ke nama baru.
-        if (merged.profile && (merged.profile.name === "SMPN 2 Blitar" || merged.profile.name === "SMP Negeri 2 Blitar")) {
-          merged.profile = { ...merged.profile, name: "SMPN 0 Blitar", address: "Kota Blitar, Jawa Timur" };
-        }
-        if (merged.serviceSettings && typeof merged.serviceSettings === "object") {
-          const migrateText = (v: any) => (typeof v === "string" ? v.replace(/SMPN 2 Blitar|SMP Negeri 2 Blitar/g, "SMPN 0 Blitar") : v);
-          for (const key of Object.keys(merged.serviceSettings)) {
-            const s = (merged.serviceSettings as any)[key];
-            if (s && typeof s === "object") {
-              for (const k of Object.keys(s)) s[k] = migrateText(s[k]);
-            }
-          }
-        }
-        return merged;
+export function migrate(parsed: any): AppData {
+  const merged = { ...seed, ...parsed } as AppData;
+  const classMap = new Map<string, any>((merged.classes || []).map((c: any) => [c.id, c]));
+  for (const c of seed.classes) if (!classMap.has(c.id)) classMap.set(c.id, c);
+  merged.classes = [...classMap.values()];
+  if (!merged.schedule || !Array.isArray(merged.schedule)) merged.schedule = seed.schedule;
+  if (Array.isArray(merged.users)) {
+    merged.users = merged.users.map((u: any) => (u.role === "Siswa" ? { ...u, role: "Murid" } : u));
+  }
+  if (merged.profile && (merged.profile.name === "SMPN 2 Blitar" || merged.profile.name === "SMP Negeri 2 Blitar")) {
+    merged.profile = { ...merged.profile, name: "SMPN 0 Blitar", address: "Kota Blitar, Jawa Timur" };
+  }
+  if (merged.serviceSettings && typeof merged.serviceSettings === "object") {
+    const migrateText = (v: any) => (typeof v === "string" ? v.replace(/SMPN 2 Blitar|SMP Negeri 2 Blitar/g, "SMPN 0 Blitar") : v);
+    for (const key of Object.keys(merged.serviceSettings)) {
+      const s = (merged.serviceSettings as any)[key];
+      if (s && typeof s === "object") {
+        for (const k of Object.keys(s)) s[k] = migrateText(s[k]);
       }
     }
-  } catch {
-    /* ignore corrupt storage */
   }
-  return seed;
+  return merged;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<AppData>(load);
+  const [data, setData] = useState<AppData>(seed);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [ready, setReady] = useState(false);
+  const lastWritten = useRef<string>("");
 
-  // Simpan dengan jeda: data besar, jangan stringify di setiap perubahan.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem(KEY, JSON.stringify(data));
-      } catch {
-        // Kuota penuh: buang kunci lama lalu coba sekali lagi.
-        LEGACY_KEYS.forEach((k) => {
-          try {
-            localStorage.removeItem(k);
-          } catch {
-            /* ignore */
-          }
-        });
-        try {
-          localStorage.setItem(KEY, JSON.stringify(data));
-        } catch {
-          /* keep working in memory */
+    const ref = doc(db, DOC_PATH);
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          const merged = migrate(snap.data());
+          setData(merged);
+          lastWritten.current = JSON.stringify(merged);
+        } else {
+          setDoc(ref, seed).catch(() => {
+            /* ignore */ 
+          });
+          lastWritten.current = JSON.stringify(seed);
         }
-      }
+        setReady(true);
+      },
+      () => {
+        setReady(true);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const serialized = JSON.stringify(data);
+    if (serialized === lastWritten.current) return;
+    const timer = setTimeout(() => {
+      setDoc(doc(db, DOC_PATH), data)
+        .then(() => {
+          lastWritten.current = serialized;
+        })
+        .catch(() => {
+          /* keep working in memory */ 
+        });
     }, 700);
     return () => clearTimeout(timer);
-  }, [data]);
+  }, [data, ready]);
 
   const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
     const id = Date.now() + Math.random();
@@ -144,8 +140,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => setData(seed), []);
 
   const value = useMemo(
-    () => ({ data, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify }),
-    [data, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify],
+    () => ({ data, ready, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify }),
+    [data, ready, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

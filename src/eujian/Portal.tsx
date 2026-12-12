@@ -5,24 +5,13 @@ import {
   Bell, Settings as GearIcon, ChevronLeft, ChevronRight, CheckSquare, Square,
 } from "lucide-react";
 import { seed } from "../data/seed";
-import { STORAGE_KEY } from "../store";
+import { subscribeAppData, saveAppData } from "../lib/appData";
 import type { AppData, Exam, ExamQuestion, ExamResult, QuestionType, Student, UserAccount } from "../types";
 import { dayOfDate, goHomeTime } from "../lib/bell";
 import InsertBar from "../components/InsertBar";
 import { RichText } from "../components/RichText";
 
-const loadData = (): AppData => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.students) return { ...seed, ...parsed } as AppData;
-    }
-  } catch {
-    /* data rusak, pakai data awal */
-  }
-  return seed;
-};
+const loadData = (): AppData => seed;
 
 const letters = ["A", "B", "C", "D", "E"];
 
@@ -77,16 +66,28 @@ const statusTone: Record<Exam["status"], string> = {
 
 export default function Portal() {
   const [data, setData] = useState<AppData>(loadData);
-  const [session, setSession] = useState<UserAccount | null>(() => {
+  const [sessionId, setSessionId] = useState<string | null>(() => {
     try {
-      const id = sessionStorage.getItem("eujian-session");
-      if (!id) return null;
-      const saved = loadData();
-      return saved.users.find((u) => u.id === id && u.status === "Aktif") ?? null;
+      return sessionStorage.getItem("eujian-session");
     } catch {
       return null;
     }
   });
+  const [session, setSession] = useState<UserAccount | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeAppData((next) => setData(next));
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (sessionId) {
+      const u = data.users.find((u) => u.id === sessionId && u.status === "Aktif");
+      setSession(u ?? null);
+    } else {
+      setSession(null);
+    }
+  }, [data, sessionId]);
   const [tab, setTab] = useState<"siswa" | "guru">("siswa");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -95,11 +96,7 @@ export default function Portal() {
 
   const persist = (next: AppData) => {
     setData(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      /* penyimpanan penuh */
-    }
+    saveAppData(next);
   };
 
   const login = (e: React.FormEvent) => {
@@ -120,6 +117,7 @@ export default function Portal() {
       return setError("Akun ini tidak punya akses E-Ujian.");
     }
     setSession(user);
+    setSessionId(user.id);
     sessionStorage.setItem("eujian-session", user.id);
     persist({
       ...data,
@@ -135,6 +133,7 @@ export default function Portal() {
 
   const logout = () => {
     sessionStorage.removeItem("eujian-session");
+    setSessionId(null);
     setSession(null);
   };
 

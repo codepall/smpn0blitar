@@ -1,34 +1,15 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LogIn, LogOut, X, UserRound, ShieldCheck, ArrowLeft } from "lucide-react";
 import { seed } from "../data/seed";
-import { STORAGE_KEY } from "../store";
+import { subscribeAppData, saveAppData } from "../lib/appData";
 import type { AppData, UserAccount } from "../types";
 
 export type ServiceKey = "uks" | "kantin" | "perpustakaan";
 
-export const loadData = (): AppData => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.students) {
-        const merged = { ...seed, ...parsed } as AppData;
-        if (Array.isArray(merged.users)) merged.users = merged.users.map((u: any) => (u.role === "Siswa" ? { ...u, role: "Murid" } : u));
-        return merged;
-      }
-    }
-  } catch {
-    /* pakai data contoh */
-  }
-  return seed;
-};
+export const loadData = (): AppData => seed;
 
 export const persist = (data: AppData) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    /* biarkan tampil di memori */
-  }
+  saveAppData(data);
 };
 
 export const SESSION_KEY = "publik-session";
@@ -36,9 +17,14 @@ export const todayISO = () => new Date().toLocaleDateString("sv-SE", { timeZone:
 
 /** Data dan sesi login yang dipakai ketiga situs layanan publik. */
 export function usePublicSite() {
-  const [data, setData] = useState<AppData>(loadData);
+  const [data, setData] = useState<AppData>(seed);
   const [username, setUsername] = useState<string>(() => sessionStorage.getItem(SESSION_KEY) ?? "");
   const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeAppData((next) => setData(next));
+    return () => unsub();
+  }, []);
 
   const user: UserAccount | undefined = useMemo(
     () =>

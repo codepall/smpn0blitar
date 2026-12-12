@@ -1,40 +1,75 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { StoreProvider, useStore } from "./store";
 import { AdminAuthProvider } from "./auth";
 import AdminLogin from "./components/AdminLogin";
-import { ADMIN_SESSION_KEY } from "./auth";
+import { auth } from "./firebase";
+import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import "./index.css";
 
 function AdminGate() {
-  const { data } = useStore();
-  const [sessionUserId, setSessionUserId] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(ADMIN_SESSION_KEY);
-    } catch {
-      return null;
+  const { data, save } = useStore();
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setAuthUser(u);
+      setAuthLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
+    const exists = data.users.some((u) => u.id === authUser.uid || u.email === authUser.email);
+    if (!exists) {
+      save("users", {
+        id: authUser.uid,
+        name: authUser.displayName || authUser.email || "Admin",
+        email: authUser.email || "",
+        role: "Admin",
+        status: "Aktif",
+        lastLogin: new Date().toISOString(),
+        username: authUser.email || "",
+      });
     }
-  });
+  }, [authUser, data.users, save]);
 
-  const user = data.users.find((u) => u.id === sessionUserId && u.status === "Aktif");
+  const appUser =
+    authUser &&
+    (data.users.find((u) => u.id === authUser.uid) ||
+      data.users.find((u) => u.email === authUser.email));
 
-  const login = (userId: string) => setSessionUserId(userId);
   const logout = () => {
-    try {
-      localStorage.removeItem(ADMIN_SESSION_KEY);
-    } catch {
-      /* ignore */
-    }
-    setSessionUserId(null);
+    signOut(auth).catch(() => {
+      /* ignore */ 
+    });
   };
 
-  if (!user) {
-    return <AdminLogin onLogin={login} />;
+  if (authLoading) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-ink-950 text-slate-300">
+        Memuat…
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return <AdminLogin />;
+  }
+
+  if (!appUser) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-ink-950 text-slate-300">
+        Memuat profil…
+      </div>
+    );
   }
 
   return (
-    <AdminAuthProvider user={user} logout={logout}>
+    <AdminAuthProvider user={appUser} logout={logout}>
       <App />
     </AdminAuthProvider>
   );
