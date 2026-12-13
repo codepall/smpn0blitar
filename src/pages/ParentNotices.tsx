@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   BellRing, Send, Users2, MessageSquareText, Sparkles, Wallet, GraduationCap, CalendarX2,
   Smartphone, Printer, CheckCircle2, Megaphone, ShieldAlert, BookOpen, Download,
@@ -97,9 +98,9 @@ export default function ParentNotices() {
     setMessage("");
   };
 
-  const sendToday = () => {
+  const sendToday = async () => {
     if (todayAbsent.length === 0) return notify("Semua siswa hadir hari ini.", "info");
-    if (!window.confirm(`Kirim pesan kehadiran ke orang tua ${todayAbsent.length} siswa yang tidak hadir?`)) return;
+    if (!(await confirmDialog({ title: "Kirim pesan kehadiran?", message: `Pesan akan dikirim ke orang tua ${todayAbsent.length} siswa yang tidak hadir hari ini.`, confirmLabel: "Kirim" }))) return;
     todayAbsent.forEach((s) => {
       save("parentNotices", {
         id: uid("pn"),

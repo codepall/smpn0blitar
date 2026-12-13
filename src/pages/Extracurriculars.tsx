@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Plus, Pencil, Trash2, Download, Users, CalendarDays } from "lucide-react";
+import { confirmDialog } from "../lib/dialog";
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Button, Field, Modal, Badge } from "../components/ui";
 import type { Extracurricular, ExtracurricularMember } from "../types";
@@ -120,8 +121,8 @@ export default function Extracurriculars() {
                 </div>
                 <Badge tone="gold">{membersForClub(c.id).length} anggota</Badge>
                 <button onClick={() => setClub(c)} className="text-slate-400 hover:text-sky-300 p-1"><Pencil size={12} /></button>
-                <button onClick={() => {
-                  if (!window.confirm(`Hapus ekstrakurikuler ${c.name}?`)) return;
+                <button onClick={async () => {
+                  if (!(await confirmDialog({ title: `Hapus ekstrakurikuler ${c.name}?`, tone: "danger", confirmLabel: "Hapus" }))) return;
                   remove("extracurriculars", c.id);
                   notify("Ekstrakurikuler dihapus.", "info");
                 }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>
@@ -165,8 +166,8 @@ export default function Extracurriculars() {
                       <p className="text-[10px] text-slate-500">{m.joined}{m.note ? ` · ${m.note}` : ""}</p>
                     </div>
                     <button onClick={() => setMember(m)} className="text-slate-400 hover:text-sky-300 p-1"><Pencil size={12} /></button>
-                    <button onClick={() => {
-                      if (!window.confirm("Hapus anggota ini?")) return;
+                    <button onClick={async () => {
+                      if (!(await confirmDialog({ title: "Hapus anggota ini?", tone: "danger", confirmLabel: "Hapus" }))) return;
                       remove("extracurricularMembers", m.id);
                       notify("Anggota dihapus.", "info");
                     }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>

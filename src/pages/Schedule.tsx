@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   CalendarDays, FileImage, FileText, Shuffle, Sparkles, Info, Clock, ChevronDown, Pencil, Save, RotateCcw, Plus, X,
 } from "lucide-react";
@@ -33,12 +34,14 @@ export default function Schedule() {
   );
   const weekly = classSchedule.length;
 
-  const regenerate = () => {
+  const regenerate = async () => {
     const targets = scope === "all" ? data.classes : data.classes.filter((c) => c.id === classId);
     if (targets.length === 0) return notify("Kelas belum dipilih.", "error");
-    if (!window.confirm(
-      `Jadwal ${scope === "all" ? `semua ${targets.length} kelas` : activeClass?.name} akan diacak ulang dan jadwal lama diganti. Lanjutkan?`,
-    )) return;
+    if (!(await confirmDialog({
+      title: "Acak ulang jadwal?",
+      message: `Jadwal ${scope === "all" ? `semua ${targets.length} kelas` : activeClass?.name} akan diacak ulang dan jadwal lama diganti.`,
+      confirmLabel: "Acak ulang",
+    }))) return;
     const seed = Math.floor(Math.random() * 1_000_000_000);
     const { items, conflicts } = generateSchedule(targets, data.teachers, seed, plan);
     if (scope === "all") {
@@ -63,9 +66,9 @@ export default function Schedule() {
 
   const addSubject = () => setDraftPlan([...draftPlan, { subject: "", label: "", jp: 0 }]);
 
-  const removeSubject = (index: number) => {
+  const removeSubject = async (index: number) => {
     const name = draftPlan[index]?.subject || "mapel ini";
-    if (!window.confirm(`Hapus ${name} dari sebaran jam? Sisa JP harus tetap ${TOTAL_JP}.`)) return;
+    if (!(await confirmDialog({ title: `Hapus ${name} dari sebaran jam?`, message: `Sisa JP harus tetap ${TOTAL_JP}.`, tone: "danger", confirmLabel: "Hapus" }))) return;
     setDraftPlan(draftPlan.filter((_, i) => i !== index));
   };
 
@@ -297,8 +300,8 @@ export default function Schedule() {
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button
             variant="ghost"
-            onClick={() => {
-              if (!window.confirm("Kembalikan sebaran jam ke bawaan sekolah? Perubahan yang belum disimpan akan hilang.")) return;
+            onClick={async () => {
+              if (!(await confirmDialog({ title: "Kembalikan sebaran jam?", message: "Perubahan yang belum disimpan akan hilang.", confirmLabel: "Kembalikan" }))) return;
               setDraftPlan(SUBJECT_PLAN.map((p) => ({ ...p })));
             }}
           >

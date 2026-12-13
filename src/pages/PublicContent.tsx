@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   Save, LayoutPanelTop, Globe2, ExternalLink, Plus, Pencil, Trash2, BookOpen, CalendarClock, HeartPulse, Users,
 } from "lucide-react";
@@ -51,7 +52,7 @@ const blankOfficer = (service: ServiceOfficer["service"] = "uks"): ServiceOffice
 });
 
 export default function PublicContent() {
-  const { data, save, remove, setServices: commitServices, notify } = useStore();
+  const { data, save, remove, setServices: commitServices, setPublicSite, notify } = useStore();
   const [services, setServices] = useState<ServiceSettings>(data.serviceSettings);
   const [article, setArticle] = useState<HealthArticle | null>(null);
   const [duty, setDuty] = useState<UksDuty | null>(null);
@@ -147,6 +148,60 @@ export default function PublicContent() {
       <Card className="p-5 md:p-6 mb-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div className="flex items-center gap-2">
+            <Globe2 size={17} className="text-gold-400" />
+            <div>
+              <h3 className="font-display text-xl text-slate-50">Teks Beranda Publik</h3>
+              <p className="text-xs text-slate-500">Teks ini yang tampil di beranda situs publik. Perubahan langsung tersimpan.</p>
+            </div>
+          </div>
+          <Button onClick={() => { setPublicSite(data.publicSite); notify("Beranda publik diperbarui."); }}>
+            <Save size={15} /> Simpan Teks
+          </Button>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Field label="Judul beranda">
+            <input className="input" value={data.publicSite.heroTitle} onChange={(e) => setPublicSite({ ...data.publicSite, heroTitle: e.target.value })} />
+          </Field>
+          <Field label="Semboyan">
+            <input className="input" value={data.publicSite.heroMotto} onChange={(e) => setPublicSite({ ...data.publicSite, heroMotto: e.target.value })} placeholder="CERIA" />
+          </Field>
+          <Field label="Teks pembuka beranda" className="lg:col-span-2">
+            <textarea className="input min-h-[70px]" value={data.publicSite.heroText} onChange={(e) => setPublicSite({ ...data.publicSite, heroText: e.target.value })} />
+          </Field>
+          <Field label="Judul profil singkat">
+            <input className="input" value={data.publicSite.aboutTitle} onChange={(e) => setPublicSite({ ...data.publicSite, aboutTitle: e.target.value })} />
+          </Field>
+          <Field label="Judul pengumuman">
+            <input className="input" value={data.publicSite.announcementTitle} onChange={(e) => setPublicSite({ ...data.publicSite, announcementTitle: e.target.value })} />
+          </Field>
+          <Field label="Isi profil singkat" className="lg:col-span-2">
+            <textarea className="input min-h-[90px]" value={data.publicSite.aboutText} onChange={(e) => setPublicSite({ ...data.publicSite, aboutText: e.target.value })} />
+          </Field>
+          <Field label="Teks kaki halaman">
+            <input className="input" value={data.publicSite.footerNote} onChange={(e) => setPublicSite({ ...data.publicSite, footerNote: e.target.value })} />
+          </Field>
+          <div className="flex flex-wrap items-center gap-5 pt-5">
+            {[
+              ["showStats", "Tampilkan jumlah siswa, guru, kelas"],
+              ["showServices", "Tampilkan daftar layanan"],
+              ["showAnnouncements", "Tampilkan pengumuman"],
+            ].map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={Boolean((data.publicSite as unknown as Record<string, boolean>)[key])}
+                  onChange={() => setPublicSite({ ...data.publicSite, [key]: !(data.publicSite as unknown as Record<string, boolean>)[key] })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card className="p-5 md:p-6 mb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div className="flex items-center gap-2">
             <LayoutPanelTop size={17} className="text-gold-400" />
             <div>
               <h3 className="font-display text-xl text-slate-50">Konten Halaman Layanan</h3>
@@ -217,7 +272,7 @@ export default function PublicContent() {
                       <p className="text-[10px] text-slate-500 truncate">{o.title}{o.order ? ` · urutan ${o.order}` : ""}</p>
                     </div>
                     <button onClick={() => setOfficer(o)} className="text-slate-400 hover:text-sky-300 p-1"><Pencil size={12} /></button>
-                    <button onClick={() => { if (!window.confirm(`Hapus pengurus ${o.name}?`)) return; remove("serviceOfficers", o.id); notify("Pengurus dihapus.", "info"); }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>
+                    <button onClick={async () => { if (!(await confirmDialog({ title: `Hapus pengurus ${o.name}?`, tone: "danger", confirmLabel: "Hapus" }))) return; remove("serviceOfficers", o.id); notify("Pengurus dihapus.", "info"); }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>
                   </div>
                 ))}
                 {data.serviceOfficers.filter((o) => o.service === svc).length === 0 && <p className="text-xs text-slate-500">Belum ada pengurus.</p>}
@@ -248,8 +303,8 @@ export default function PublicContent() {
                     <p className="text-[10px] text-slate-500">{item.category} · {item.date}</p>
                   </div>
                   <button onClick={() => setArticle(item)} className="text-slate-400 hover:text-sky-300 p-1"><Pencil size={12} /></button>
-                  <button onClick={() => {
-                    if (!window.confirm(`Hapus artikel "${item.title}"?`)) return;
+                  <button onClick={async () => {
+                    if (!(await confirmDialog({ title: `Hapus artikel "${item.title}"?`, tone: "danger", confirmLabel: "Hapus" }))) return;
                     remove("healthArticles", item.id);
                     notify("Artikel dihapus.", "info");
                   }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>
@@ -279,8 +334,8 @@ export default function PublicContent() {
                   <p className="text-[10px] text-slate-500 truncate">{item.officer}{item.note ? ` · ${item.note}` : ""}</p>
                 </div>
                 <button onClick={() => setDuty(item)} className="text-slate-400 hover:text-sky-300 p-1"><Pencil size={12} /></button>
-                <button onClick={() => {
-                  if (!window.confirm(`Hapus jadwal piket ${item.day} (${item.officer})?`)) return;
+                <button onClick={async () => {
+                  if (!(await confirmDialog({ title: `Hapus jadwal piket ${item.day} (${item.officer})?`, tone: "danger", confirmLabel: "Hapus" }))) return;
                   remove("uksDuties", item.id);
                   notify("Jadwal piket dihapus.", "info");
                 }} className="text-slate-400 hover:text-rose-400 p-1"><Trash2 size={12} /></button>

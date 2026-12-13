@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   ScanLine, CheckCircle2, Camera, CameraOff, Keyboard, IdCard, Printer, X,
   Sunrise, Sunset, Users2, Clock, UserCheck, CalendarDays, BellRing, Send, ScanFace, Download,
@@ -307,22 +308,24 @@ export default function Presence() {
   };
 
   /** Satu tombol untuk shift yang sedang berlaku. */
-  const markAll = (shift: Shift) => {
+  const markAll = async (shift: Shift) => {
     const pending = roster.filter((s) => (shift === "Datang" ? !arrivalFor(s.id) : !departureFor(s.id)));
     if (pending.length === 0) return notify(`Semua siswa sudah scan ${shift.toLowerCase()}.`, "info");
     if (
-      !window.confirm(
-        `Tandai ${pending.length} siswa sebagai hadir untuk scan ${shift.toLowerCase()}? Tindakan ini mengubah presensi hari ini.`,
-      )
+      !(await confirmDialog({
+        title: "Tandai semua hadir?",
+        message: `${pending.length} siswa akan ditandai hadir untuk scan ${shift.toLowerCase()}. Presensi hari ini ikut berubah.`,
+        confirmLabel: "Tandai hadir",
+      }))
     )
       return;
     pending.forEach((s) => mark(s, shift, "Hadir", "Manual"));
     notify(`${pending.length} siswa ditandai ${shift.toLowerCase()}.`);
   };
 
-  const notifyParents = () => {
+  const notifyParents = async () => {
     if (notArrived.length === 0) return notify("Semua siswa sudah scan datang.", "info");
-    if (!window.confirm(`Kirim notifikasi ke orang tua ${notArrived.length} siswa yang belum scan datang?`)) return;
+    if (!(await confirmDialog({ title: "Kirim notifikasi?", message: `Notifikasi dikirim ke orang tua ${notArrived.length} siswa yang belum scan datang.`, confirmLabel: "Kirim" }))) return;
     notArrived.forEach((s) => {
       save("parentNotices", {
         id: uid("pn"),

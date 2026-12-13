@@ -4,6 +4,7 @@ import App from "./App";
 import { StoreProvider, useStore } from "./store";
 import { AdminAuthProvider } from "./auth";
 import AdminLogin from "./components/AdminLogin";
+import { DialogHost } from "./lib/dialog";
 import { auth } from "./firebase";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import "./index.css";
@@ -23,6 +24,13 @@ function AdminGate() {
 
   useEffect(() => {
     if (!authUser) return;
+    // Akun siswa tidak boleh menjadi pengguna halaman pengelola.
+    if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) {
+      signOut(auth).catch(() => {
+        /* ignore */
+      });
+      return;
+    }
     const exists = data.users.some((u) => u.id === authUser.uid || u.email === authUser.email);
     if (!exists) {
       save("users", {
@@ -79,6 +87,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <StoreProvider>
       <AdminGate />
+      <DialogHost />
     </StoreProvider>
   </React.StrictMode>,
 );

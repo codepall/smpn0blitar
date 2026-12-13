@@ -5,9 +5,28 @@ import { migrate } from "../store";
 import type { AppData } from "../types";
 
 const REF = doc(db, "schools", "main");
+const PUBLIC_REF = doc(db, "schools", "public");
 
 /** Data terakhir yang diterima dari Firestore, dipakai untuk menulis seperlunya. */
 let lastSnapshot: AppData | null = null;
+
+/** Baca data situs publik tanpa login. Data pribadi siswa tidak ada di dokumen ini. */
+export function subscribePublicData(cb: (data: AppData) => void): () => void {
+  return onSnapshot(
+    PUBLIC_REF,
+    (snap) => {
+      if (!snap.exists()) {
+        cb(seed);
+        return;
+      }
+      cb({ ...seed, ...(snap.data() as Partial<AppData>) });
+    },
+    (err) => {
+      console.error("Gagal membaca data publik:", err?.code || err?.message || err);
+      cb(seed);
+    },
+  );
+}
 
 export function subscribeAppData(cb: (data: AppData) => void): () => void {
   return onSnapshot(
