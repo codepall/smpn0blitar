@@ -96,6 +96,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Perubahan lokal yang belum selesai ditulis ke Firestore.
   const pendingWrite = useRef<string | null>(null);
 
+  const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t, { id, message, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+  }, []);
+
   useEffect(() => {
     const ref = doc(db, DOC_PATH);
     const unsub = onSnapshot(
@@ -156,12 +162,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch((err) => {
           // Tetap jalan di memori, tetapi beri tahu agar kegagalan simpan terlihat.
-          console.error("Gagal menyimpan data sekolah ke Firestore:", err?.code || err?.message || err);
+          const reason = err?.code || err?.message || "tidak diketahui";
+          console.error("Gagal menyimpan data sekolah ke Firestore:", reason);
+          notify(`Perubahan belum tersimpan ke server: ${reason}`, "error");
           if (pendingWrite.current === serialized) pendingWrite.current = null;
         });
     }, 700);
     return () => clearTimeout(timer);
-  }, [data, ready]);
+  }, [data, ready, notify]);
 
   // Ujian Terjadwal otomatis menjadi Berlangsung saat jam mulainya tiba.
   useEffect(() => {
@@ -183,12 +191,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const timer = setInterval(tick, 10000);
     return () => clearInterval(timer);
   }, [ready]);
-
-  const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, message, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
-  }, []);
 
   const save = useCallback(<K extends ListKey>(key: K, item: AppData[K][number]) => {
     setData((d) => {

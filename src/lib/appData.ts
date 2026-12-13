@@ -25,7 +25,9 @@ export function subscribeAppData(cb: (data: AppData) => void): () => void {
         cb(seed);
       }
     },
-    () => {
+    (err) => {
+      // Tampilkan sebabnya supaya data contoh tidak disangka data sekolah.
+      console.error("Gagal membaca data sekolah dari Firestore:", err?.code || err?.message || err);
       lastSnapshot = seed;
       cb(seed);
     },

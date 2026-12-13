@@ -56,6 +56,11 @@ try {
       `- ${e.title} | tanggal=${e.date} mulai=${e.start} batas=${e.end} status=${e.status} paket=${e.packageId || "-"}`,
     );
   }
+  for (const e of data.exams ?? []) {
+    const eq = (data.examQuestions ?? []).filter((q) => q.examId === e.id);
+    const withUndefined = eq.filter((q) => Object.values(q).some((v) => v === undefined)).length;
+    console.log(`  soal ujian ${e.id}: ${eq.length} butir | token=${e.token} | questions=${e.questions} | field kosong=${withUndefined}`);
+  }
   for (const p of data.questionPackages ?? []) {
     const count = (data.bankQuestions ?? []).filter((q) => q.packageId === p.id).length;
     console.log(`  paket ${p.id} "${p.name}" ${p.level} → ${count} soal`);
