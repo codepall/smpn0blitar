@@ -50,7 +50,7 @@ export function saveAppData(data: AppData): void {
   }
   lastSnapshot = data;
   if (Object.keys(changes).length === 0) return;
-  updateDoc(REF, changes).catch(() => {
-    /* ignore */ 
+  updateDoc(REF, changes).catch((err) => {
+    console.error("Gagal menyimpan data sekolah ke Firestore:", err?.code || err?.message || err);
   });
 }

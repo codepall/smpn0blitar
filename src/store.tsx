@@ -154,8 +154,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           lastWritten.current = serialized;
           if (pendingWrite.current === serialized) pendingWrite.current = null;
         })
-        .catch(() => {
-          /* keep working in memory */
+        .catch((err) => {
+          // Tetap jalan di memori, tetapi beri tahu agar kegagalan simpan terlihat.
+          console.error("Gagal menyimpan data sekolah ke Firestore:", err?.code || err?.message || err);
           if (pendingWrite.current === serialized) pendingWrite.current = null;
         });
     }, 700);
