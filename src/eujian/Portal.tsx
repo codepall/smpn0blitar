@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, BookOpenCheck, Building2, CheckSquare, ChevronLeft, ChevronRight,
   Eye, EyeOff, FileText, GraduationCap, Headphones, Lock, LockKeyhole, ShieldCheck,
@@ -420,6 +420,7 @@ function StudentPortal({
   const [remaining, setRemaining] = useState(0);
   const [last, setLast] = useState<{ title: string; score: number; passed: boolean } | null>(null);
   const [error, setError] = useState("");
+  const finishingRef = useRef(false);
 
   useEffect(() => {
     if (!active) return;
@@ -428,13 +429,14 @@ function StudentPortal({
   }, [active]);
 
   useEffect(() => {
-    if (active && remaining === 0) finish();
+    if (active && remaining === 0) void finish(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, active]);
 
   const questions = active ? data.examQuestions.filter((q) => q.examId === active.id) : [];
 
   const startExam = (exam: Exam) => {
+    finishingRef.current = false;
     setActive(exam);
     setAnswers({});
     setRemaining(exam.duration * 60);
@@ -479,10 +481,11 @@ function StudentPortal({
     setAnswer(id, (current.includes(letter) ? current.filter((l) => l !== letter) : [...current, letter]).sort().join("|"));
   };
 
-  const finish = async () => {
-    if (!active || !student) return;
+  const finish = async (auto = false) => {
+    if (!active || !student || finishingRef.current) return;
+    finishingRef.current = true;
     const unanswered = questions.filter((q) => !(answers[q.id] ?? "").trim()).length;
-    if (!(await confirmDialog({
+    if (!auto && !(await confirmDialog({
       title: "Kumpulkan jawaban?",
       message: unanswered ? `${unanswered} soal belum dijawab.` : "Semua soal sudah dijawab.",
       confirmLabel: "Kumpulkan",
@@ -501,6 +504,7 @@ function StudentPortal({
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
     setLast({ title: active.title, score, passed: score >= (active.kkm ?? 75) });
     setActive(null);
+    finishingRef.current = false;
   };
 
   return (
@@ -607,6 +611,7 @@ function StudentPortal({
   );
 }
 
+
 /* ---------------------------- Pengerjaan ujian -------------------------- */
 
 function ExamTaker({
@@ -629,7 +634,9 @@ function ExamTaker({
   const safeIndex = Math.min(index, Math.max(0, questions.length - 1));
   const q = questions[safeIndex];
   const given = q ? (answers[q.id] ?? "") : "";
-  const order = q && active?.shuffleChoices ? shuffledOrder(q.id, studentId, active?.id ?? "", q.options.length) : (q?.options.map((_, i) => i) ?? []);
+  const order = q && active?.shuffleChoices
+    ? shuffledOrder(q.id, studentId, active?.id ?? "", q.options.length)
+    : (q?.options.map((_, i) => i) ?? []);
 
   const toggleMark = () => {
     setMarked((prev) => {
@@ -640,10 +647,18 @@ function ExamTaker({
     });
   };
 
+  const goPrev = () => setIndex((i) => Math.max(0, i - 1));
+  const goNext = () => setIndex((i) => Math.min(questions.length - 1, i + 1));
+
+  const textSizeClass = textSize === "sm" ? "text-xs" : textSize === "lg" ? "text-base" : "text-sm";
+
+  const sfFont = { fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif" };
+
   return (
-    <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
+    <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]" style={sfFont}>
+      {/* Bilah atas penuh */}
       <header className="sticky top-0 z-30 h-12 border-b border-[#E2E5EE] bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-full max-w-6xl items-center justify-end gap-3 px-4 md:px-6">
+        <div className="mx-auto flex h-full max-w-6xl items-center justify-end gap-4 px-4 md:px-6">
           <div className="relative">
             <button onClick={() => setShowNotif((v) => !v)} className="relative text-[#6B7280] hover:text-[#171A2B]" aria-label="Notifikasi">
               <Bell size={18} />
@@ -681,89 +696,133 @@ function ExamTaker({
         </div>
       </header>
 
+      {/* Dua panel */}
       <main className="mx-auto max-w-6xl px-4 py-6 md:px-6">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_1fr]">
-          <div className="space-y-4 rounded-2xl border border-[#E2E5EE] bg-white p-5 shadow-sm md:p-6">
+          {/* Panel kiri */}
+          <div className="rounded-2xl border border-[#E2E5EE] bg-white p-5 shadow-sm md:p-6">
+            {/* Kepala panel */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#878D9E]">Soal no.</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#878D9E]">SOAL NO.</span>
                 <span className="grid h-8 w-8 place-items-center rounded-lg border border-[#E2E5EE] bg-[#F7F8FC] text-sm font-semibold">{safeIndex + 1}</span>
               </div>
               <div className="flex items-stretch overflow-hidden rounded-lg border border-[#F0DCBB]">
-                <span className="bg-[#FFF6E8] px-3 py-1.5 text-[10px] font-semibold text-[#B45309]">SISA WAKTU</span>
+                <span className="bg-[#FFF6E8] px-3 py-1.5 text-[10px] font-bold text-[#B45309]">SISA WAKTU</span>
                 <span className="bg-white px-3 py-1.5 text-sm font-semibold tabular-nums text-[#B45309]">{fmtClock(remaining)}</span>
               </div>
             </div>
 
-                          <div className="min-h-[240px] rounded-xl border border-[#E2E5EE] p-4">
-              <div className={`${textSize === "sm" ? "text-xs" : textSize === "lg" ? "text-base" : "text-sm"} text-[#171A2B] whitespace-pre-wrap`}><RichText text={q?.text ?? ""} /></div>
+            {/* Kotak soal */}
+            <div className="mt-4 min-h-[240px] rounded-xl border border-[#E2E5EE] p-4">
+              <div className={`${textSizeClass} whitespace-pre-wrap text-[#171A2B]`}><RichText text={q?.text ?? ""} /></div>
               {q?.image && <img src={q.image} alt="Gambar soal" className="mt-3 max-h-48 rounded-lg border border-[#E2E5EE] object-contain" />}
               <div className="my-3 border-t border-[#EEF0F6]" />
               {q?.type === "Pilihan Ganda" && (
-                <div className="space-y-2">
-                  {order.map((origIdx, displayIdx) => (
-                    <label key={displayIdx} className="flex cursor-pointer items-start gap-3">
-                      <input type="radio" name={`q-${q.id}`} checked={given === letters[origIdx]} onChange={() => setAnswer(q.id, letters[origIdx])} className="mt-1 h-4 w-4 accent-[#5B60D6]" />
-                      <span className="text-sm"><RichText text={q.options[origIdx]} /></span>
+                <div className="space-y-3">
+                  {order.map((origIdx) => (
+                    <label key={origIdx} className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="radio"
+                        name={`q-${q.id}`}
+                        checked={given === letters[origIdx]}
+                        onChange={() => setAnswer(q.id, letters[origIdx])}
+                        className="mt-1 h-4 w-4 accent-[#5B60D6]"
+                      />
+                      <span className={`${textSizeClass} text-[#171A2B]`}><RichText text={q.options[origIdx]} /></span>
                     </label>
                   ))}
                 </div>
               )}
               {q?.type === "PG Kompleks" && (
-                <div className="space-y-2">
-                  {order.map((origIdx, displayIdx) => {
+                <div className="space-y-3">
+                  {order.map((origIdx) => {
                     const on = given.split("|").includes(letters[origIdx]);
                     return (
-                      <label key={displayIdx} className="flex cursor-pointer items-start gap-3">
-                        <input type="checkbox" checked={on} onChange={() => toggleComplex(q.id, letters[origIdx])} className="mt-1 h-4 w-4 accent-[#5B60D6]" />
-                        <span className="text-sm"><RichText text={q.options[origIdx]} /></span>
+                      <label key={origIdx} className="flex cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => toggleComplex(q.id, letters[origIdx])}
+                          className="mt-1 h-4 w-4 accent-[#5B60D6]"
+                        />
+                        <span className={`${textSizeClass} text-[#171A2B]`}><RichText text={q.options[origIdx]} /></span>
                       </label>
                     );
                   })}
                 </div>
               )}
               {q?.type === "Benar/Salah" && (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {["Benar", "Salah"].map((v) => (
                     <label key={v} className="flex cursor-pointer items-center gap-3">
-                      <input type="radio" name={`q-${q.id}`} checked={given === v} onChange={() => setAnswer(q.id, v)} className="h-4 w-4 accent-[#5B60D6]" />
-                      <span className="text-sm">{v}</span>
+                      <input
+                        type="radio"
+                        name={`q-${q.id}`}
+                        checked={given === v}
+                        onChange={() => setAnswer(q.id, v)}
+                        className="h-4 w-4 accent-[#5B60D6]"
+                      />
+                      <span className={`${textSizeClass} text-[#171A2B]`}>{v}</span>
                     </label>
                   ))}
                 </div>
               )}
               {q?.type === "Isian Singkat" && (
-                <input value={given} onChange={(e) => setAnswer(q.id, e.target.value)} placeholder="Tulis jawaban singkat…" className="mt-2 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]" />
+                <input
+                  value={given}
+                  onChange={(e) => setAnswer(q.id, e.target.value)}
+                  placeholder="Tulis jawaban singkat…"
+                  className="mt-2 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]"
+                />
               )}
               {q?.type === "Uraian" && (
-                <textarea value={given} onChange={(e) => setAnswer(q.id, e.target.value)} placeholder="Tulis jawaban uraian…" className="mt-2 min-h-[100px] w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]" />
+                <textarea
+                  value={given}
+                  onChange={(e) => setAnswer(q.id, e.target.value)}
+                  placeholder="Tulis jawaban uraian…"
+                  className="mt-2 min-h-[100px] w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]"
+                />
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={safeIndex === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] px-3 py-2 text-xs text-[#4A5163] disabled:opacity-40 sm:text-sm">
+            {/* Tombol bawah */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <button
+                onClick={goPrev}
+                disabled={safeIndex === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] px-3 py-2 text-xs text-[#4A5163] disabled:opacity-40 sm:text-sm"
+              >
                 <ChevronLeft size={14} /> Soal Sebelumnya
               </button>
-              <button onClick={toggleMark} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm ${marked.has(safeIndex) ? "border-[#F0DCBB] bg-[#FFF6E8] text-[#B45309]" : "border-[#E2E5EE] text-[#4A5163]"}`}>
+              <button
+                onClick={toggleMark}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm ${marked.has(safeIndex) ? "border-[#F0DCBB] bg-[#FFF6E8] text-[#B45309]" : "border-[#E2E5EE] text-[#4A5163]"}`}
+              >
                 {marked.has(safeIndex) ? <CheckSquare size={16} /> : <Square size={16} />} Ragu-Ragu
               </button>
-              <button onClick={() => setIndex((i) => Math.min(questions.length - 1, i + 1))} disabled={safeIndex === questions.length - 1} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] px-3 py-2 text-xs text-[#4A5163] disabled:opacity-40 sm:text-sm">
+              <button
+                onClick={goNext}
+                disabled={safeIndex === questions.length - 1}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] px-3 py-2 text-xs text-[#4A5163] disabled:opacity-40 sm:text-sm"
+              >
                 Soal Selanjutnya <ChevronRight size={14} />
               </button>
             </div>
           </div>
 
+          {/* Panel kanan */}
           <div className="rounded-2xl border border-[#E2E5EE] bg-white p-4 shadow-sm">
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#878D9E]">Nomor soal</p>
+            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#878D9E]">NOMOR SOAL</p>
             <div className="mb-3 border-t border-[#EEF0F6]" />
             <div className="grid grid-cols-3 gap-1.5">
               {questions.map((_, i) => {
-                const answered = Boolean(answers[questions[i].id]);
+                const answered = Boolean((answers[questions[i].id] ?? "").trim());
                 const isMarked = marked.has(i);
                 const isCurrent = i === safeIndex;
-                let cls = "border border-[#E2E5EE] text-[#4A5163]";
+                let cls = "border border-[#D9DCEC] bg-white text-[#4A5163]";
                 if (isMarked) cls = "border border-[#F0DCBB] bg-[#FFF6E8] text-[#B45309]";
-                else if (answered) cls = "bg-[#5B60D6] text-white";
+                else if (answered) cls = "border border-[#BBE7D2] bg-[#E8F6EF] text-[#047857]";
                 if (isCurrent) cls += " ring-2 ring-[#5B60D6] ring-offset-1";
                 return (
                   <button key={i} onClick={() => setIndex(i)} className={`h-9 rounded-lg text-sm font-medium ${cls}`}>
@@ -772,14 +831,44 @@ function ExamTaker({
                 );
               })}
             </div>
+
+            {/* Legenda */}
+            <div className="mt-4 space-y-1.5 border-t border-[#EEF0F6] pt-3 text-[11px] text-[#4A5163]">
+              <div className="flex items-center gap-2">
+                <span className="h-4 w-4 rounded border border-[#BBE7D2] bg-[#E8F6EF]" />
+                <span>= Sudah dijawab</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-4 w-4 rounded border border-[#F0DCBB] bg-[#FFF6E8]" />
+                <span>= Ragu-ragu</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-4 w-4 rounded border border-[#D9DCEC] bg-white" />
+                <span>= Belum dijawab</span>
+              </div>
+            </div>
+
+            {/* Hentikan ujian */}
             <div className="mt-4 border-t border-[#EEF0F6] pt-3">
-              <button onClick={onSubmit} className="w-full rounded-lg bg-[#5B60D6] py-2.5 text-sm font-semibold text-white hover:bg-[#464CB9]">
-                Kumpulkan jawaban
+              <button
+                onClick={async () => {
+                  if (await confirmDialog({
+                    title: "Hentikan ujian?",
+                    message: "Setelah dihentikan, siswa tidak dapat mengerjakan soal ini kembali dan hasil pilihan ganda akan langsung terekam untuk guru/admin.",
+                    confirmLabel: "Hentikan",
+                  })) {
+                    onSubmit();
+                  }
+                }}
+                className="w-full rounded-lg bg-[#BE123C] py-2.5 text-sm font-semibold text-white hover:bg-[#9F1239]"
+              >
+                Hentikan Ujian
               </button>
             </div>
           </div>
         </div>
       </main>
+
       <Dialog open={showSettings} onClose={() => setShowSettings(false)} title="Pengaturan Tampilan" subtitle="Sesuaikan ukuran teks soal">
         <div className="space-y-3">
           <p className="text-xs font-medium text-[#4A5163]">Ukuran teks</p>
