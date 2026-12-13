@@ -170,13 +170,16 @@ export default function Portal() {
   };
 
   const logout = () => {
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(ROLE_KEY);
-    setUser(null);
-    setStage("landing");
-    signOut(auth).catch(() => {
-      /* sesi lokal tetap dibersihkan */
-    });
+    void (async () => {
+      if (!(await confirmDialog({ title: "Keluar dari portal E-Ujian?", confirmLabel: "Keluar", tone: "danger" }))) return;
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(ROLE_KEY);
+      setUser(null);
+      setStage("landing");
+      signOut(auth).catch(() => {
+        /* sesi lokal tetap dibersihkan */
+      });
+    })();
   };
 
   const persist = (next: AppData) => {
@@ -414,12 +417,17 @@ function StudentPortal({
   );
   const [tokenInput, setTokenInput] = useState("");
   const [enteredExamIds, setEnteredExamIds] = useState<string[]>([]);
+  const listedExamIds = useMemo(
+    () => Array.from(new Set([...enteredExamIds, ...results.filter((r) => r.status === "Mengerjakan").map((r) => r.examId)])),
+    [enteredExamIds, results],
+  );
   const [tokenFor, setTokenFor] = useState<Exam | null>(null);
   const [token, setToken] = useState("");
   const [active, setActive] = useState<Exam | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [remaining, setRemaining] = useState(0);
-  const [last, setLast] = useState<{ title: string; score: number; passed: boolean } | null>(null);
+  const [last, setLast] = useState<{ title: string; score: number; passed: boolean; showScore: boolean } | null>(null);
+  const resumedRef = useRef(false);
   const [error, setError] = useState("");
   const finishingRef = useRef(false);
 
@@ -436,22 +444,52 @@ function StudentPortal({
 
   const questions = active ? data.examQuestions.filter((q) => q.examId === active.id) : [];
 
+  // Jika sesi ujian masih berjalan (mis. setelah refresh atau login ulang),
+  // lanjutkan pengerjaan tanpa menghapus jawaban yang sudah tersimpan.
+  useEffect(() => {
+    if (active) return;
+    if (!student) return;
+    const inProgress = data.examResults.find(
+      (r) => r.studentId === student.id && r.status === "Mengerjakan",
+    );
+    if (!inProgress) return;
+    const exam = data.exams.find((e) => e.id === inProgress.examId);
+    if (!exam) return;
+    if (!data.examQuestions.some((q) => q.examId === exam.id)) return;
+    finishingRef.current = false;
+    setActive(exam);
+    setAnswers(inProgress.answers ?? {});
+    const started = inProgress.startedAt ? new Date(inProgress.startedAt).getTime() : Date.now();
+    const elapsed = Math.max(0, (Date.now() - started) / 1000);
+    setRemaining(Math.max(0, exam.duration * 60 - Math.floor(elapsed)));
+    setTokenFor(null);
+    setLast(null);
+    setError("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, student, active]);
+
   const startExam = (exam: Exam) => {
     finishingRef.current = false;
     const existing = data.examResults.find((r) => r.examId === exam.id && r.studentId === student?.id && r.status === "Mengerjakan");
-    const result: ExamResult = existing ?? {
-      id: `er${Date.now()}`,
-      examId: exam.id,
-      studentId: student?.id ?? "",
-      score: 0,
-      status: "Mengerjakan",
-      submittedAt: "",
-      answers: {},
-    };
+    const startedAt = existing?.startedAt ?? new Date().toISOString();
+    const result: ExamResult = existing
+      ? { ...existing, startedAt }
+      : {
+          id: `er${Date.now()}`,
+          examId: exam.id,
+          studentId: student?.id ?? "",
+          score: 0,
+          status: "Mengerjakan",
+          submittedAt: "",
+          startedAt,
+          answers: {},
+        };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
     setActive(exam);
     setAnswers(existing?.answers ?? {});
-    setRemaining(exam.duration * 60);
+    const elapsed = existing?.startedAt ? (Date.now() - new Date(existing.startedAt).getTime()) / 1000 : 0;
+    setRemaining(Math.max(0, exam.duration * 60 - Math.floor(elapsed || 0)));
+    if (!existing?.startedAt) setRemaining(exam.duration * 60);
     setTokenFor(null);
     setLast(null);
     setError("");
@@ -460,7 +498,7 @@ function StudentPortal({
   const openExam = (exam: Exam) => {
     setError("");
     const done = results.find((r) => r.examId === exam.id && r.status === "Selesai");
-    if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75) });
+    if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75), showScore: exam.showResult !== false });
     if (!examOpen(exam)) return setError("Ujian belum dibuka guru.");
     if (data.examQuestions.filter((q) => q.examId === exam.id).length === 0) return setError("Soal ujian belum tersedia.");
     if (exam.token) {
@@ -478,7 +516,7 @@ function StudentPortal({
     const found = data.exams.find((e) => e.token === tokenInput.trim().toUpperCase());
     if (!found) return setError("Token ujian tidak ditemukan.");
     const done = results.find((r) => r.examId === found.id && r.status === "Selesai");
-    if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75) });
+    if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75), showScore: found.showResult !== false });
     if (!examOpen(found)) return setError("Ujian belum dibuka guru.");
     if (data.examQuestions.filter((q) => q.examId === found.id).length === 0) return setError("Soal ujian belum tersedia.");
     if (enteredExamIds.includes(found.id)) return setError("Ujian sudah ada di daftar ujian.");
@@ -538,10 +576,25 @@ function StudentPortal({
       answers,
     };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
-    setLast({ title: active.title, score, passed: score >= (active.kkm ?? 75) });
+    setLast({ title: active.title, score, passed: score >= (active.kkm ?? 75), showScore: active.showResult !== false });
     setActive(null);
     finishingRef.current = false;
   };
+
+  if (active) {
+    return (
+      <ExamTaker
+        active={active}
+        questions={questions}
+        studentId={student?.id ?? ""}
+        answers={answers}
+        setAnswer={setAnswer}
+        toggleComplex={toggleComplex}
+        remaining={remaining}
+        onSubmit={finish}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
@@ -559,24 +612,12 @@ function StudentPortal({
         </div>
       </header>
 
-      {active ? (
-        <ExamTaker
-          active={active}
-          questions={questions}
-          studentId={student?.id ?? ""}
-          answers={answers}
-          setAnswer={setAnswer}
-          toggleComplex={toggleComplex}
-          remaining={remaining}
-          onSubmit={finish}
-        />
-      ) : (
-        <main className="mx-auto max-w-5xl px-4 py-6 md:px-6">
+      <main className="mx-auto max-w-5xl px-4 py-6 md:px-6">
           {last && (
             <div className={`mb-5 rounded-2xl border bg-white p-5 ${last.passed ? "border-[#BBE7D2]" : "border-[#F8D9B0]"}`}>
               <p className="text-[10px] uppercase tracking-[0.16em] text-[#878D9E]">Hasil ujian</p>
               <p className="mt-1 text-base font-bold">{last.title}</p>
-              <p className="mt-1 text-3xl font-bold text-[#5B60D6]">{last.score}<span className="text-xs font-normal text-[#878D9E]"> / 100</span></p>
+              <p className="mt-1 text-3xl font-bold text-[#5B60D6]">{last.showScore ? last.score : "--"}<span className="text-xs font-normal text-[#878D9E]">{last.showScore ? " / 100" : ""}</span></p>
               <p className="mt-1 text-xs text-[#4A5163]">{last.passed ? "Selamat, nilai mencapai KKM." : "Nilai belum mencapai KKM. Ikuti remedial dari guru."}</p>
             </div>
           )}
@@ -597,11 +638,11 @@ function StudentPortal({
             </button>
           </div>
 
-          {enteredExamIds.length > 0 && (
+          {listedExamIds.length > 0 && (
             <>
               <h2 className="mb-2 mt-8 text-sm font-bold">Daftar ujian</h2>
               <div className="space-y-3">
-                {enteredExamIds.map((id) => {
+                {listedExamIds.map((id) => {
                   const exam = data.exams.find((e) => e.id === id);
                   if (!exam) return null;
                   return (
@@ -638,7 +679,7 @@ function StudentPortal({
                   <tr key={r.id} className="border-b border-[#F1F3F8] last:border-0">
                     <td className="px-4 py-3">{data.exams.find((e) => e.id === r.examId)?.title ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-[#6B7280]">{r.submittedAt ?? "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{r.score}</td>
+                    <td className="px-4 py-3 text-right font-semibold">{data.exams.find((e) => e.id === r.examId)?.showResult ? r.score : "--"}</td>
                   </tr>
                 ))}
                 {results.filter((r) => r.status === "Selesai").length === 0 && (
@@ -648,7 +689,6 @@ function StudentPortal({
             </table>
           </div>
         </main>
-      )}
 
       <Dialog open={!!tokenFor} onClose={() => setTokenFor(null)} title="Token ujian" subtitle={tokenFor?.title}>
         {tokenFor && (
@@ -713,11 +753,10 @@ function ExamTaker({
   const goNext = () => setIndex((i) => Math.min(questions.length - 1, i + 1));
 
   const textSizeClass = textSize === "sm" ? "text-xs" : textSize === "lg" ? "text-base" : "text-sm";
-
-  const sfFont = { fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif" };
+  const canStop = remaining <= 20 * 60;
 
   return (
-    <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]" style={sfFont}>
+    <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
       {/* Bilah atas penuh */}
       <header className="sticky top-0 z-30 h-12 border-b border-[#E2E5EE] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-end gap-4 px-4 md:px-6">
@@ -913,6 +952,8 @@ function ExamTaker({
             {/* Hentikan ujian */}
             <div className="mt-4 border-t border-[#EEF0F6] pt-3">
               <button
+                disabled={!canStop}
+                title={canStop ? "Hentikan ujian" : "Tombol aktif saat sisa waktu 20 menit atau kurang"}
                 onClick={async () => {
                   if (await confirmDialog({
                     title: "Hentikan ujian?",
@@ -922,7 +963,7 @@ function ExamTaker({
                     onSubmit();
                   }
                 }}
-                className="w-full rounded-lg bg-[#BE123C] py-2.5 text-sm font-semibold text-white hover:bg-[#9F1239]"
+                className={`w-full rounded-lg bg-[#BE123C] py-2.5 text-sm font-semibold text-white hover:bg-[#9F1239] disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 Hentikan Ujian
               </button>

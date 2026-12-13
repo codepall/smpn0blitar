@@ -262,6 +262,8 @@ export interface ExamResult {
   score: number;
   status: "Selesai" | "Mengerjakan" | "Belum";
   submittedAt: string | null;
+  /** Waktu mulai pengerjaan (ISO), untuk menghitung sisa waktu saat sesi dilanjutkan. */
+  startedAt?: string;
   /** Jawaban peserta, per id soal. */
   answers?: Record<string, string>;
 }

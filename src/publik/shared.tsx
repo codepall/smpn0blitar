@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LogIn, LogOut, X, UserRound, ShieldCheck, ArrowLeft } from "lucide-react";
 import { seed } from "../data/seed";
+import { confirmDialog } from "../lib/dialog";
 import { subscribePublicData, saveAppData } from "../lib/appData";
 import type { AppData, UserAccount } from "../types";
 
@@ -51,8 +52,11 @@ export function usePublicSite() {
   };
 
   const logout = () => {
-    sessionStorage.removeItem(SESSION_KEY);
-    setUsername("");
+    void (async () => {
+      if (!(await confirmDialog({ title: "Keluar dari layanan?", confirmLabel: "Keluar", tone: "danger" }))) return;
+      sessionStorage.removeItem(SESSION_KEY);
+      setUsername("");
+    })();
   };
 
   return {

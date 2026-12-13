@@ -4,7 +4,7 @@ import App from "./App";
 import { StoreProvider, useStore } from "./store";
 import { AdminAuthProvider } from "./auth";
 import AdminLogin from "./components/AdminLogin";
-import { DialogHost } from "./lib/dialog";
+import { DialogHost, confirmDialog } from "./lib/dialog";
 import { auth } from "./firebase";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import "./index.css";
@@ -54,9 +54,12 @@ function AdminGate() {
       data.users.find((u) => u.email === authUser.email));
 
   const logout = () => {
-    signOut(auth).catch(() => {
-      /* ignore */ 
-    });
+    void (async () => {
+      if (!(await confirmDialog({ title: "Keluar dari sistem?", confirmLabel: "Keluar", tone: "danger" }))) return;
+      signOut(auth).catch(() => {
+        /* ignore */
+      });
+    })();
   };
 
   if (authLoading) {
