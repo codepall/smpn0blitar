@@ -10,7 +10,7 @@ import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import "./index.css";
 
 function AdminGate() {
-  const { data, save, ready } = useStore();
+  const { data, save, ready, canSave } = useStore();
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -25,7 +25,7 @@ function AdminGate() {
   useEffect(() => {
     // Tunggu data sekolah selesai dibaca dari Firestore sebelum membuat akun.
     // Jika tidak, data seed kosong bisa menimpa data sekolah yang sudah ada.
-    if (!ready) return;
+    if (!ready || !canSave) return;
     if (!authUser) return;
     // Akun siswa tidak boleh menjadi pengguna halaman pengelola.
     if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) {
@@ -46,7 +46,7 @@ function AdminGate() {
         username: authUser.email || "",
       });
     }
-  }, [ready, authUser, data.users, save]);
+  }, [ready, canSave, authUser, data.users, save]);
 
   const appUser =
     authUser &&
@@ -72,6 +72,26 @@ function AdminGate() {
 
   if (!authUser) {
     return <AdminLogin />;
+  }
+
+  if (ready && !canSave) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-ink-950 px-6 text-center text-slate-300">
+        <div className="max-w-sm">
+          <p className="text-sm font-semibold text-slate-100">Data sekolah gagal dibaca.</p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+            Aplikasi mengunci penyimpanan agar data yang sudah ada tidak terhapus. Periksa koneksi atau izin
+            Firestore, lalu muat ulang halaman.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded-xl bg-gold-500 px-4 py-2 text-sm font-semibold text-ink-950 hover:bg-gold-400"
+          >
+            Muat ulang
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!appUser) {

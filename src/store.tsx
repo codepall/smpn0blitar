@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seed } from "./data/seed";
 import type { AppData, BankQuestion, PublicSiteContent, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
 import { db } from "./firebase";
-import { doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { examStatusNow, jakartaNow } from "./lib/examTime";
+import { mergeValue } from "./lib/mergeWrite";
 
 export const STORAGE_KEY = "smpn2-blitar-v9";
 const DOC_PATH = "schools/main";
@@ -56,6 +57,8 @@ interface Toast {
 interface StoreContext {
   data: AppData;
   ready: boolean;
+  /** true hanya bila data sekolah benar-benar terbaca dari server. */
+  canSave: boolean;
   save: <K extends ListKey>(key: K, item: AppData[K][number]) => void;
   replace: <K extends ListKey>(key: K, items: AppData[K]) => void;
   remove: <K extends ListKey>(key: K, id: string) => void;
@@ -128,9 +131,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(seed);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ready, setReady] = useState(false);
+  const [canSave, setCanSave] = useState(false);
   const lastWritten = useRef<string>("");
   // Perubahan lokal yang belum selesai ditulis ke Firestore.
   const pendingWrite = useRef<string | null>(null);
+  // Butir yang benar-benar dihapus pengguna, agar tidak dikembalikan saat penggabungan.
+  const removedRef = useRef(new Map<string, Set<string>>());
 
   const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
     const id = Date.now() + Math.random();
@@ -154,17 +160,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setData(merged);
           lastWritten.current = serialized;
           pendingWrite.current = null;
+          setCanSave(true);
         } else {
-          setDoc(ref, seed).catch(() => {
-            /* ignore */ 
-          });
-          lastWritten.current = JSON.stringify(seed);
+          setDoc(ref, seed)
+            .then(() => {
+              lastWritten.current = JSON.stringify(seed);
+              setCanSave(true);
+            })
+            .catch((err) => {
+              console.error("Gagal membuat data sekolah awal:", err?.code || err?.message || err);
+            });
         }
         setReady(true);
       },
-      () => {
+      (err) => {
         // Kegagalan baca tidak boleh membuat data seed menimpa data server.
-        lastWritten.current = JSON.stringify(seed);
+        console.error("Gagal membaca data sekolah:", err?.code || err?.message || err);
+        lastWritten.current = "";
+        setCanSave(false);
         setReady(true);
       },
     );
@@ -172,29 +185,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !canSave) return;
     const serialized = JSON.stringify(data);
     if (serialized === lastWritten.current) return;
-    // Jangan tulis data seed kosong ke server (mencegah kehilangan data).
-    if (!lastWritten.current && serialized === JSON.stringify(seed)) return;
+    // Belum ada data server yang terbaca: jangan menulis sama sekali.
+    if (!lastWritten.current) return;
     pendingWrite.current = serialized;
     const timer = setTimeout(() => {
       const ref = doc(db, DOC_PATH);
       const previous = lastWritten.current;
-      let write: Promise<unknown>;
-      if (!previous) {
-        write = setDoc(ref, data);
-      } else {
-        // Hanya tulis bagian yang berubah, agar perubahan dari portal tidak tertimpa.
-        const before = JSON.parse(previous) as Record<string, unknown>;
-        const current = data as unknown as Record<string, unknown>;
-        const changes: Record<string, unknown> = {};
-        for (const key of Object.keys(data)) {
-          const now = current[key];
-          if (JSON.stringify(now) !== JSON.stringify(before[key])) changes[key] = now;
-        }
-        write = Object.keys(changes).length === 0 ? Promise.resolve() : updateDoc(ref, changes);
-      }
+      const before = JSON.parse(previous) as Record<string, unknown>;
+      const current = data as unknown as Record<string, unknown>;
+      const changedKeys = Object.keys(data).filter(
+        (key) => JSON.stringify(current[key]) !== JSON.stringify(before[key]),
+      );
+      // Baca dokumen terbaru lalu gabungkan daftar, agar salinan browser yang
+      // usang tidak menghapus data yang sudah ada di server.
+      const write = changedKeys.length === 0
+        ? Promise.resolve()
+        : getDoc(ref).then((snap) => {
+            if (!snap.exists()) throw new Error("dokumen data sekolah tidak ada");
+            const server = snap.data() as Record<string, unknown>;
+            const changes: Record<string, unknown> = {};
+            for (const key of changedKeys) {
+              changes[key] = mergeValue(current[key], server[key], removedRef.current.get(key));
+            }
+            return updateDoc(ref, changes).then(() => {
+              for (const key of changedKeys) removedRef.current.delete(key);
+            });
+          });
       write
         .then(() => {
           lastWritten.current = serialized;
@@ -250,13 +269,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const replace = useCallback(<K extends ListKey>(key: K, items: AppData[K]) => {
-    setData((d) => ({ ...d, [key]: items } as AppData));
+  // Catat butir yang dihapus agar penggabungan saat menyimpan tidak mengembalikannya.
+  const noteRemoved = useCallback((key: string, ids: string[]) => {
+    if (ids.length === 0) return;
+    const set = removedRef.current.get(key) ?? new Set<string>();
+    for (const id of ids) set.add(id);
+    removedRef.current.set(key, set);
   }, []);
 
+  const replace = useCallback(<K extends ListKey>(key: K, items: AppData[K]) => {
+    setData((d) => {
+      const keep = new Set((items as any[]).map((x) => String(x?.id)));
+      noteRemoved(key, (d[key] as any[]).map((x) => String(x?.id)).filter((id) => !keep.has(id)));
+      return { ...d, [key]: items } as AppData;
+    });
+  }, [noteRemoved]);
+
   const remove = useCallback(<K extends ListKey>(key: K, id: string) => {
+    noteRemoved(key, [id]);
     setData((d) => ({ ...d, [key]: (d[key] as any[]).filter((x) => x.id !== id) } as AppData));
-  }, []);
+  }, [noteRemoved]);
 
   const setProfile = useCallback((p: SchoolProfile) => setData((d) => ({ ...d, profile: p })), []);
   const setPublicSite = useCallback(
@@ -271,11 +303,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (jp: Record<string, number>) => setData((d) => ({ ...d, subjectJp: jp })),
     [],
   );
-  const reset = useCallback(() => setData(seed), []);
+  const reset = useCallback(() => {
+    setData((d) => {
+      for (const key of Object.keys(d) as (keyof AppData)[]) {
+        const list = d[key];
+        if (Array.isArray(list)) noteRemoved(key, list.map((x: any) => String(x?.id)));
+      }
+      return seed;
+    });
+  }, [noteRemoved]);
 
   const value = useMemo(
-    () => ({ data, ready, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify }),
-    [data, ready, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify],
+    () => ({ data, ready, canSave, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify }),
+    [data, ready, canSave, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

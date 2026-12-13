@@ -87,8 +87,11 @@ export default function Settings() {
         </div>
       </div>
 
-      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Kembalikan data contoh?" subtitle="Semua perubahan lokal akan diganti data awal.">
-        <p className="text-sm text-slate-300">Tindakan ini menghapus siswa, nilai, dan tagihan yang Anda tambahkan. Lanjutkan?</p>
+      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Kembalikan data contoh?" subtitle="Seluruh data di server diganti data awal.">
+        <p className="text-sm text-slate-300">
+          Tindakan ini menghapus SEMUA data di server: siswa, guru, akun, nilai, ujian, soal, dan riwayat ujian.
+          Data yang terhapus tidak bisa dikembalikan. Lanjutkan?
+        </p>
         <div className="flex justify-end gap-2 mt-6">
           <Button variant="ghost" onClick={() => setConfirmReset(false)}>Batal</Button>
           <Button variant="danger" onClick={() => { reset(); notify("Data contoh dipulihkan.", "info"); setConfirmReset(false); }}>Ya, pulihkan</Button>
