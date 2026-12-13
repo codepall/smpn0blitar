@@ -6,6 +6,10 @@
   color-scheme: light;
 }
 
+#eujian-root {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+}
+
 html,
 body,
 #root {

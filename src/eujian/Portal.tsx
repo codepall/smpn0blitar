@@ -438,8 +438,19 @@ function StudentPortal({
 
   const startExam = (exam: Exam) => {
     finishingRef.current = false;
+    const existing = data.examResults.find((r) => r.examId === exam.id && r.studentId === student?.id && r.status === "Mengerjakan");
+    const result: ExamResult = existing ?? {
+      id: `er${Date.now()}`,
+      examId: exam.id,
+      studentId: student?.id ?? "",
+      score: 0,
+      status: "Mengerjakan",
+      submittedAt: "",
+      answers: {},
+    };
+    persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
     setActive(exam);
-    setAnswers({});
+    setAnswers(existing?.answers ?? {});
     setRemaining(exam.duration * 60);
     setTokenFor(null);
     setLast(null);
@@ -488,7 +499,19 @@ function StudentPortal({
     startExam(tokenFor);
   };
 
-  const setAnswer = (id: string, value: string) => setAnswers((a) => ({ ...a, [id]: value }));
+  const persistAnswers = (next: Record<string, string>) => {
+    if (!active || !student) return;
+    const existing = data.examResults.find((r) => r.examId === active.id && r.studentId === student.id && r.status === "Mengerjakan");
+    if (!existing) return;
+    const updated = { ...existing, answers: next };
+    persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== existing.id), updated] });
+  };
+  const setAnswer = (id: string, value: string) =>
+    setAnswers((a) => {
+      const next = { ...a, [id]: value };
+      persistAnswers(next);
+      return next;
+    });
   const toggleComplex = (id: string, letter: string) => {
     const current = (answers[id] ?? "").split("|").filter(Boolean);
     setAnswer(id, (current.includes(letter) ? current.filter((l) => l !== letter) : [...current, letter]).sort().join("|"));
@@ -859,7 +882,7 @@ function ExamTaker({
                 const answered = Boolean((answers[questions[i].id] ?? "").trim());
                 const isMarked = marked.has(i);
                 const isCurrent = i === safeIndex;
-                let cls = "border border-[#D9DCEC] bg-white text-[#4A5163]";
+                let cls = "border border-[#D9DCEC] bg-[#F1F3F8] text-[#878D9E]";
                 if (isMarked) cls = "border border-[#F0DCBB] bg-[#FFF6E8] text-[#B45309]";
                 else if (answered) cls = "border border-[#BBE7D2] bg-[#E8F6EF] text-[#047857]";
                 if (isCurrent) cls += " ring-2 ring-[#5B60D6] ring-offset-1";
@@ -882,7 +905,7 @@ function ExamTaker({
                 <span>= Ragu-ragu</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="h-4 w-4 rounded border border-[#D9DCEC] bg-white" />
+                <span className="h-4 w-4 rounded border border-[#D9DCEC] bg-[#F1F3F8]" />
                 <span>= Belum dijawab</span>
               </div>
             </div>
