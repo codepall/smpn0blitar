@@ -623,6 +623,9 @@ function ExamTaker({
 }) {
   const [index, setIndex] = useState(0);
   const [marked, setMarked] = useState<Set<number>>(new Set());
+  const [showNotif, setShowNotif] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [textSize, setTextSize] = useState<"sm" | "md" | "lg">("md");
   const safeIndex = Math.min(index, Math.max(0, questions.length - 1));
   const q = questions[safeIndex];
   const given = q ? (answers[q.id] ?? "") : "";
@@ -641,11 +644,40 @@ function ExamTaker({
     <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
       <header className="sticky top-0 z-30 h-12 border-b border-[#E2E5EE] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-end gap-3 px-4 md:px-6">
-          <button className="relative text-[#6B7280] hover:text-[#171A2B]" aria-label="Notifikasi">
-            <Bell size={18} />
-            <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#5B60D6]" />
-          </button>
-          <button className="text-[#6B7280] hover:text-[#171A2B]" aria-label="Pengaturan"><GearIcon size={18} /></button>
+          <div className="relative">
+            <button onClick={() => setShowNotif((v) => !v)} className="relative text-[#6B7280] hover:text-[#171A2B]" aria-label="Notifikasi">
+              <Bell size={18} />
+              {(() => {
+                const unanswered = questions.filter((qq) => !(answers[qq.id] ?? "").trim()).length;
+                return unanswered > 0 ? (
+                  <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-[#BE123C] px-1 text-[9px] font-bold text-white">{unanswered}</span>
+                ) : null;
+              })()}
+            </button>
+            {showNotif && <div className="fixed inset-0 z-30" onClick={() => setShowNotif(false)} />}
+            {showNotif && (
+              <div className="absolute right-0 top-9 z-40 w-72 rounded-xl border border-[#E2E5EE] bg-white p-4 shadow-lg">
+                <p className="text-sm font-bold text-[#171A2B]">Notifikasi Ujian</p>
+                <div className="mt-2 space-y-2 text-xs text-[#4A5163]">
+                  <p>Soal dijawab: {questions.filter((qq) => !!(answers[qq.id] ?? "").trim()).length} dari {questions.length}</p>
+                  <p>Soal ragu-ragu: {marked.size}</p>
+                  <p>Sisa waktu: {fmtClock(remaining)}</p>
+                  {remaining <= 300 && (
+                    <p className="rounded-lg bg-[#FDECEF] px-3 py-2 text-[#BE123C]">Waktu tersisa kurang dari 5 menit. Segera kumpulkan jawaban.</p>
+                  )}
+                  {questions.filter((qq) => !(answers[qq.id] ?? "").trim()).length > 0 && (
+                    <button
+                      onClick={() => { const idx = questions.findIndex((qq) => !(answers[qq.id] ?? "").trim()); if (idx >= 0) setIndex(idx); setShowNotif(false); }}
+                      className="w-full rounded-lg bg-[#EFF0FD] py-2 text-xs font-semibold text-[#5B60D6]"
+                    >
+                      Ke soal belum dijawab
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+          <button onClick={() => setShowSettings(true)} className="text-[#6B7280] hover:text-[#171A2B]" aria-label="Pengaturan"><GearIcon size={18} /></button>
         </div>
       </header>
 
@@ -663,8 +695,8 @@ function ExamTaker({
               </div>
             </div>
 
-            <div className="min-h-[240px] rounded-xl border border-[#E2E5EE] p-4">
-              <div className="text-sm text-[#171A2B] whitespace-pre-wrap"><RichText text={q?.text ?? ""} /></div>
+                          <div className="min-h-[240px] rounded-xl border border-[#E2E5EE] p-4">
+              <div className={`${textSize === "sm" ? "text-xs" : textSize === "lg" ? "text-base" : "text-sm"} text-[#171A2B] whitespace-pre-wrap`}><RichText text={q?.text ?? ""} /></div>
               {q?.image && <img src={q.image} alt="Gambar soal" className="mt-3 max-h-48 rounded-lg border border-[#E2E5EE] object-contain" />}
               <div className="my-3 border-t border-[#EEF0F6]" />
               {q?.type === "Pilihan Ganda" && (
@@ -726,9 +758,15 @@ function ExamTaker({
             <div className="mb-3 border-t border-[#EEF0F6]" />
             <div className="grid grid-cols-3 gap-1.5">
               {questions.map((_, i) => {
-                const filled = Boolean(answers[questions[i].id]) || marked.has(i);
+                const answered = Boolean(answers[questions[i].id]);
+                const isMarked = marked.has(i);
+                const isCurrent = i === safeIndex;
+                let cls = "border border-[#E2E5EE] text-[#4A5163]";
+                if (isMarked) cls = "border border-[#F0DCBB] bg-[#FFF6E8] text-[#B45309]";
+                else if (answered) cls = "bg-[#5B60D6] text-white";
+                if (isCurrent) cls += " ring-2 ring-[#5B60D6] ring-offset-1";
                 return (
-                  <button key={i} onClick={() => setIndex(i)} className={`h-9 rounded-lg text-sm font-medium ${filled ? "bg-[#5B60D6] text-white" : "border border-[#E2E5EE] text-[#4A5163]"}`}>
+                  <button key={i} onClick={() => setIndex(i)} className={`h-9 rounded-lg text-sm font-medium ${cls}`}>
                     {i + 1}
                   </button>
                 );
@@ -742,6 +780,26 @@ function ExamTaker({
           </div>
         </div>
       </main>
+      <Dialog open={showSettings} onClose={() => setShowSettings(false)} title="Pengaturan Tampilan" subtitle="Sesuaikan ukuran teks soal">
+        <div className="space-y-3">
+          <p className="text-xs font-medium text-[#4A5163]">Ukuran teks</p>
+          <div className="flex gap-2">
+            {(["sm", "md", "lg"] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setTextSize(s)}
+                className={`flex-1 rounded-lg border px-3 py-2 text-xs font-semibold ${textSize === s ? "border-[#5B60D6] bg-[#EFF0FD] text-[#5B60D6]" : "border-[#E2E5EE] text-[#4A5163]"}`}
+              >
+                {s === "sm" ? "Kecil" : s === "md" ? "Sedang" : "Besar"}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#6B7280]">Pengaturan hanya berlaku selama ujian ini.</p>
+        </div>
+        <div className="mt-4 flex justify-end">
+          <button onClick={() => setShowSettings(false)} className="rounded-lg bg-[#5B60D6] px-4 py-2 text-sm font-semibold text-white">Tutup</button>
+        </div>
+      </Dialog>
     </div>
   );
 }
