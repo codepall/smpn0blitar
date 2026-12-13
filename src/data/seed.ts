@@ -1,6 +1,7 @@
 import type {
   AppData, SchoolProfile, ServiceSettings, ServiceOfficer,
 } from "../types";
+import { DEFAULT_PUBLIC_SITE } from "../types";
 
 const profile: SchoolProfile = {
   name: "SMPN 0 Blitar",
@@ -114,6 +115,7 @@ classes: [
   counseling: [],
   healthArticles: [],
   uksDuties: [],
+  publicSite: DEFAULT_PUBLIC_SITE,
   serviceSettings,
   serviceOfficers,
   extracurriculars: [],

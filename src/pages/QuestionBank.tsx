@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   BookOpen, Plus, Copy, Pencil, Trash2, Tag, FileText, Filter, GraduationCap, Upload, FileDown, Package as PackageIcon, Layers,
 } from "lucide-react";
@@ -194,9 +195,9 @@ export default function QuestionBank() {
     notify(packageEditing.id ? "Paket soal diperbarui." : "Paket soal dibuat.");
   };
 
-  const deletePackage = (pkg: QuestionPackage) => {
+  const deletePackage = async (pkg: QuestionPackage) => {
     const count = data.bankQuestions.filter((b) => b.packageId === pkg.id).length;
-    if (!window.confirm(`Hapus paket "${pkg.name}"${count ? ` beserta ${count} soal di dalamnya` : ""}? Tindakan ini tidak bisa dikembalikan.`)) return;
+    if (!(await confirmDialog({ title: `Hapus paket "${pkg.name}"?`, message: `${count ? `${count} soal di dalamnya ikut terhapus. ` : ""}Tindakan ini tidak bisa dikembalikan.`, tone: "danger", confirmLabel: "Hapus" }))) return;
     if (count) replace("bankQuestions", data.bankQuestions.filter((b) => b.packageId !== pkg.id));
     remove("questionPackages", pkg.id);
     if (packageId === pkg.id) setPackageId("all");
@@ -355,8 +356,8 @@ export default function QuestionBank() {
                   <Pencil size={12} /> Ubah
                 </button>
                 <button
-                  onClick={() => {
-                    if (!window.confirm("Hapus soal ini dari bank soal? Tindakan ini tidak bisa dikembalikan.")) return;
+                  onClick={async () => {
+                    if (!(await confirmDialog({ title: "Hapus soal dari bank soal?", message: "Tindakan ini tidak bisa dikembalikan.", tone: "danger", confirmLabel: "Hapus" }))) return;
                     remove("bankQuestions", item.id);
                     notify("Soal dihapus dari bank.", "info");
                   }}

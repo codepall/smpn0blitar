@@ -2,6 +2,7 @@ import {
   HeartPulse, ShoppingBasket, BookOpen, ArrowUpRight, MapPin, Phone, Mail, FileText, ShieldCheck,
 } from "lucide-react";
 import { longDate } from "../lib/format";
+import { DEFAULT_PUBLIC_SITE } from "../types";
 import { usePublicSite } from "./shared";
 
 const services = [
@@ -34,6 +35,7 @@ const services = [
 export default function Home() {
   const { data } = usePublicSite();
   const profile = data.profile;
+  const site = { ...DEFAULT_PUBLIC_SITE, ...(data.publicSite ?? {}) };
 
   return (
     <div className="ref-site">
@@ -74,14 +76,10 @@ export default function Home() {
             <p className="ref-accent text-[11px] font-semibold uppercase tracking-[0.24em]">
               Tahun Pelajaran {profile.academicYear}
             </p>
-            <h1 className="mt-3 text-4xl md:text-6xl">
-              SMPN 0
-              <br />
-              Blitar
-            </h1>
+            <h1 className="mt-3 text-4xl md:text-6xl">{site.heroTitle}</h1>
             <p className="ref-muted mt-5 max-w-xl text-sm leading-relaxed">
-              <strong className="ref-accent mr-1">CERIA</strong>
-              Cerdas, Edukatif, Religius, Indah, Aman. Sekolah yang menumbuhkan karakter dan prestasi.
+              {site.heroMotto && <strong className="ref-accent mr-1">{site.heroMotto}</strong>}
+              {site.heroText}
             </p>
             <div className="mt-6 flex flex-wrap gap-2.5">
               <a href="#profil" className="ref-btn ref-btn-primary">Profil Sekolah</a>
@@ -99,13 +97,16 @@ export default function Home() {
                 <p className="ref-muted text-xs">Akreditasi {profile.accreditation}</p>
               </div>
             </div>
-            <figcaption className="ref-muted flex items-center justify-between gap-3 border-t ref-line px-4 py-2.5 text-[12px]">
-              <span>{data.students.length} siswa · {data.teachers.length} guru</span>
-              <span>{data.classes.length} kelas</span>
-            </figcaption>
+            {site.showStats && (
+              <figcaption className="ref-muted flex items-center justify-between gap-3 border-t ref-line px-4 py-2.5 text-[12px]">
+                <span>{site.studentsCount ?? data.students.length} siswa · {site.teachersCount ?? data.teachers.length} guru</span>
+                <span>{site.classesCount ?? data.classes.length} kelas</span>
+              </figcaption>
+            )}
           </figure>
         </section>
 
+        {site.showServices && (
         <section id="layanan" className="border-t ref-line py-7">
           <h2 className="text-2xl">Jelajahi layanan sekolah</h2>
           <p className="ref-muted mt-1 text-sm">Setiap layanan punya halaman sendiri dan bisa dibuka tanpa login.</p>
@@ -122,14 +123,12 @@ export default function Home() {
             ))}
           </div>
         </section>
+        )}
 
         <section id="profil" className="grid gap-4 border-t ref-line py-7 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div>
-            <h2 className="text-2xl">Profil singkat</h2>
-            <p className="ref-muted mt-2 max-w-2xl text-sm leading-relaxed">
-              {profile.name} membina siswa dengan nilai CERIA. Guru wali mendampingi setiap siswa sampai lulus.
-              Layanan UKS, kantin sehat, dan perpustakaan mendukung kegiatan belajar sehari-hari.
-            </p>
+            <h2 className="text-2xl">{site.aboutTitle}</h2>
+            <p className="ref-muted mt-2 max-w-2xl text-sm leading-relaxed">{site.aboutText}</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-3">
               {[
                 ["Akreditasi", profile.accreditation],
@@ -150,8 +149,9 @@ export default function Home() {
           </div>
         </section>
 
+        {site.showAnnouncements && (
         <section id="pengumuman" className="border-t ref-line py-7">
-          <h2 className="text-2xl">Pengumuman</h2>
+          <h2 className="text-2xl">{site.announcementTitle}</h2>
           <div className="mt-4 divide-y divide-[#E2E5EE]">
             {data.announcements.slice(0, 5).map((a) => (
               <article key={a.id} className="py-3">
@@ -160,14 +160,18 @@ export default function Home() {
                 <p className="ref-muted mt-1 max-w-3xl text-xs leading-relaxed">{a.body}</p>
               </article>
             ))}
+            {data.announcements.length === 0 && (
+              <p className="ref-muted py-3 text-xs">Belum ada pengumuman. Tambahkan dari menu Pengumuman di aplikasi pengelola.</p>
+            )}
           </div>
         </section>
+        )}
       </main>
 
       <footer className="border-t ref-line">
         <div className="ref-wrap flex flex-col gap-2 py-5 text-[12px] ref-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 {profile.name}</p>
-          <p className="inline-flex items-center gap-1.5"><ShieldCheck size={13} /> Situs publik sekolah</p>
+          <p className="inline-flex items-center gap-1.5"><ShieldCheck size={13} /> {site.footerNote}</p>
         </div>
       </footer>
     </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LogIn, LogOut, X, UserRound, ShieldCheck, ArrowLeft } from "lucide-react";
 import { seed } from "../data/seed";
-import { subscribeAppData, saveAppData } from "../lib/appData";
+import { subscribePublicData, saveAppData } from "../lib/appData";
 import type { AppData, UserAccount } from "../types";
 
 export type ServiceKey = "uks" | "kantin" | "perpustakaan";
@@ -22,7 +22,7 @@ export function usePublicSite() {
   const [loginOpen, setLoginOpen] = useState(false);
 
   useEffect(() => {
-    const unsub = subscribeAppData((next) => setData(next));
+    const unsub = subscribePublicData((next) => setData(next));
     return () => unsub();
   }, []);
 

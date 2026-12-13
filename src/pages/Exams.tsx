@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "../lib/dialog";
 import {
   Plus, FileText, PlayCircle, Lock, CheckCircle2, Clock, Trophy, Users2,
   Trash2, Pencil, ListChecks, Send, Timer, Save, X, CircleDot, RefreshCw, AlertTriangle, Download,
@@ -213,7 +214,7 @@ export default function Exams() {
     return () => clearInterval(timer);
   }, [takeExam]);
 
-  const submitExamForm = (e: React.FormEvent) => {
+  const submitExamForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
     if (!editing.subject.trim()) return notify("Mata pelajaran wajib diisi.", "error");
@@ -234,7 +235,7 @@ export default function Exams() {
     const packageChanged = Boolean(selectedPackage && selectedPackage.id !== previous?.packageId);
     const shouldLoadPackage = Boolean(selectedPackage) && packageQuestions.length > 0 && (!editing.id || packageChanged || owned.length === 0);
     if (shouldLoadPackage && owned.length > 0 && packageChanged) {
-      if (!window.confirm(`Ganti soal ujian dengan ${packageQuestions.length} soal dari paket "${selectedPackage!.name}"? Soal lama di ujian ini akan diganti.`)) return;
+      if (!(await confirmDialog({ title: "Ganti soal ujian?", message: `${packageQuestions.length} soal dari paket "${selectedPackage!.name}" akan dipakai. Soal lama di ujian ini diganti.`, confirmLabel: "Ganti soal" }))) return;
     }
     save("exams", {
       ...editing,
@@ -289,13 +290,13 @@ export default function Exams() {
     notify(`${finished.length} nilai ${exam.subject} masuk ke E-Rapor.`);
   };
 
-  const advance = (exam: Exam) => {
+  const advance = async (exam: Exam) => {
     const next: Record<Exam["status"], Exam["status"] | null> = {
       Draft: "Terjadwal", Terjadwal: "Berlangsung", Berlangsung: "Selesai", Selesai: null,
     };
     const to = next[exam.status];
     if (!to) return;
-    if (!window.confirm(`Ubah status "${exam.title}" dari ${exam.status} menjadi ${to}?`)) return;
+    if (!(await confirmDialog({ title: `Ubah status "${exam.title}"?`, message: `Status berubah dari ${exam.status} menjadi ${to}.`, confirmLabel: "Ubah status" }))) return;
     save("exams", { ...exam, status: to });
     notify(`"${exam.title}" sekarang ${to}.`);
     if (to === "Selesai") syncToReport({ ...exam, status: to }, true);
@@ -326,13 +327,13 @@ export default function Exams() {
     setQDraft(null);
   };
 
-  const submitTake = () => {
+  const submitTake = async () => {
     if (!takeExam) return;
     if (!takeStudentId) return notify("Pilih siswa peserta dulu.", "error");
     const list = questionsOf(takeExam.id);
     if (list.length === 0) return notify("Bank soal masih kosong.", "error");
     const unanswered = list.filter((q) => !(answers[q.id] ?? "").trim()).length;
-    if (!window.confirm(`Kumpulkan jawaban? ${unanswered ? `${unanswered} soal belum dijawab.` : "Semua soal sudah dijawab."}`)) return;
+    if (!(await confirmDialog({ title: "Kumpulkan jawaban?", message: unanswered ? `${unanswered} soal belum dijawab.` : "Semua soal sudah dijawab.", confirmLabel: "Kumpulkan" }))) return;
     const { score } = gradeAnswers(list, answers);
     const existing = data.examResults.find((r) => r.examId === takeExam.id && r.studentId === takeStudentId);
     save("examResults", {
@@ -534,7 +535,7 @@ export default function Exams() {
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <button onClick={() => setQDraft(question)} className="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-white/[0.06]" aria-label="Ubah soal"><Pencil size={14} /></button>
-                  <button onClick={() => { if (window.confirm("Hapus soal ini?")) remove("examQuestions", question.id); }} className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10" aria-label="Hapus soal"><Trash2 size={14} /></button>
+                  <button onClick={async () => { if (await confirmDialog({ title: "Hapus soal ini?", tone: "danger", confirmLabel: "Hapus" })) remove("examQuestions", question.id); }} className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10" aria-label="Hapus soal"><Trash2 size={14} /></button>
                 </div>
               </div>
             </div>
@@ -677,8 +678,8 @@ export default function Exams() {
                       <PlayCircle size={12} /> Kerjakan
                     </button>
                     <button onClick={() => setEditing(e)} className="text-[11px] rounded-lg border border-white/10 text-slate-300 px-2.5 py-1.5 hover:bg-white/[0.05]">Ubah</button>
-                    <button onClick={() => {
-                      if (!window.confirm(`Hapus ujian "${e.title}" beserta soal dan nilai terkait?`)) return;
+                    <button onClick={async () => {
+                      if (!(await confirmDialog({ title: `Hapus ujian "${e.title}"?`, message: "Soal dan nilai terkait ikut terhapus.", tone: "danger", confirmLabel: "Hapus" }))) return;
                       questionsOf(e.id).forEach((q) => remove("examQuestions", q.id));
                       data.examResults.filter((r) => r.examId === e.id).forEach((r) => remove("examResults", r.id));
                       remove("exams", e.id);
@@ -774,8 +775,8 @@ export default function Exams() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button
-                          onClick={() => {
-                            if (!window.confirm(`Hapus nilai ${r.student?.name ?? "siswa"}? Siswa bisa mengerjakan ujian dari awal.`)) return;
+                          onClick={async () => {
+                            if (!(await confirmDialog({ title: `Hapus nilai ${r.student?.name ?? "siswa"}?`, message: "Siswa bisa mengerjakan ujian dari awal.", tone: "danger", confirmLabel: "Hapus" }))) return;
                             remove("examResults", r.id);
                             notify("Nilai dihapus. Siswa bisa mengerjakan ulang.");
                           }}
@@ -903,8 +904,8 @@ export default function Exams() {
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => {
-                      if (!window.confirm("Ganti token ujian dengan nomor acak baru? Token lama tidak berlaku.")) return;
+                    onClick={async () => {
+                      if (!(await confirmDialog({ title: "Ganti token ujian?", message: "Token lama tidak berlaku lagi.", confirmLabel: "Ganti token" }))) return;
                       setEditing({ ...editing, token: genExamToken() });
                     }}
                   >

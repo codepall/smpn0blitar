@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { confirmDialog } from "../lib/dialog";
 import { Check, Clock, HeartPulse, UserX, Save, CalendarCheck, Eraser, Eye, EyeOff, MessageSquareText, BellRing, Download } from "lucide-react";
 import { useStore } from "../store";
 import { PageHeader, Card, Badge, Button, Avatar, Progress, Tabs } from "../components/ui";
@@ -96,10 +97,10 @@ export default function Attendance() {
     notify("Semua siswa ditandai hadir.");
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
     const marked = students.filter((s) => recordFor(s.id));
     if (marked.length === 0) return notify("Belum ada presensi untuk dikosongkan.", "info");
-    if (!window.confirm(`Kosongkan presensi ${longDate(date)}? ${marked.length} catatan akan dihapus.`)) return;
+    if (!(await confirmDialog({ title: "Kosongkan presensi?", message: `Presensi ${longDate(date)} akan dihapus (${marked.length} catatan).`, tone: "danger", confirmLabel: "Kosongkan" }))) return;
     marked.forEach((s) => {
       const r = recordFor(s.id);
       if (r) remove("attendance", r.id);

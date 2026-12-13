@@ -492,8 +492,43 @@ export interface PresenceEntry {
   note?: string;
 }
 
+/** Teks dan pilihan tampilan beranda situs publik. Diatur dari menu Konten Publik. */
+export interface PublicSiteContent {
+  heroTitle: string;
+  heroMotto: string;
+  heroText: string;
+  aboutTitle: string;
+  aboutText: string;
+  announcementTitle: string;
+  footerNote: string;
+  showAnnouncements: boolean;
+  showStats: boolean;
+  showServices: boolean;
+  /** Jumlah ringkas untuk situs publik, diisi otomatis saat menyimpan. */
+  studentsCount?: number;
+  teachersCount?: number;
+  classesCount?: number;
+}
+
+export const DEFAULT_PUBLIC_SITE: PublicSiteContent = {
+  heroTitle: "SMPN 0 Blitar",
+  heroMotto: "CERIA",
+  heroText:
+    "Cerdas, Edukatif, Religius, Indah, Aman. Sekolah yang menumbuhkan karakter dan prestasi.",
+  aboutTitle: "Profil singkat",
+  aboutText:
+    "SMPN 0 Blitar membina siswa dengan nilai CERIA. Guru wali mendampingi setiap siswa sampai lulus. Layanan UKS, kantin sehat, dan perpustakaan mendukung kegiatan belajar sehari-hari.",
+  announcementTitle: "Pengumuman",
+  footerNote: "Situs publik sekolah",
+  showAnnouncements: true,
+  showStats: true,
+  showServices: true,
+};
+
 export interface AppData {
   profile: SchoolProfile;
+  /** Isi beranda situs publik yang diatur administrator. */
+  publicSite: PublicSiteContent;
   students: Student[];
   teachers: Teacher[];
   classes: ClassRoom[];

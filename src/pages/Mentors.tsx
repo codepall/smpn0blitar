@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { HeartHandshake, Shuffle, Users2, GraduationCap, Search, ChevronDown, AlertTriangle } from "lucide-react";
+import { confirmDialog } from "../lib/dialog";
 import { useStore } from "../store";
 import { PageHeader, Card, Badge, Button, Avatar, SearchInput, EmptyState } from "../components/ui";
 
@@ -30,12 +31,14 @@ export default function Mentors() {
   const average = activeTeachers.length ? Math.round((assigned / activeTeachers.length) * 10) / 10 : 0;
 
   /** Acak ulang: setiap siswa dapat satu guru wali, satu guru memegang beberapa siswa. */
-  const randomize = () => {
+  const randomize = async () => {
     if (activeTeachers.length === 0) return notify("Belum ada guru aktif.", "error");
     if (
-      !window.confirm(
-        `Acak ulang guru wali untuk ${activeStudents.length} siswa? Pembagian yang sekarang akan diganti dan tidak bisa dikembalikan.`,
-      )
+      !(await confirmDialog({
+        title: "Acak ulang guru wali?",
+        message: `Pembagian guru wali untuk ${activeStudents.length} siswa akan diganti dan tidak bisa dikembalikan.`,
+        confirmLabel: "Acak ulang",
+      }))
     )
       return;
     const pool = [...activeTeachers];

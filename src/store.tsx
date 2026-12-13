@@ -1,12 +1,47 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seed } from "./data/seed";
-import type { AppData, BankQuestion, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
+import type { AppData, BankQuestion, PublicSiteContent, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
 import { db } from "./firebase";
 import { doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { examStatusNow, jakartaNow } from "./lib/examTime";
 
 export const STORAGE_KEY = "smpn2-blitar-v9";
 const DOC_PATH = "schools/main";
+const PUBLIC_DOC_PATH = "schools/public";
+
+let lastPublicJSON = "";
+
+/** Bagian data sekolah yang boleh dibaca publik. Tidak memuat data pribadi siswa. */
+const buildPublicPayload = (data: AppData) => ({
+  profile: data.profile,
+  publicSite: {
+    ...data.publicSite,
+    studentsCount: data.students.filter((s) => s.status === "Aktif").length,
+    teachersCount: data.teachers.filter((t) => t.status === "Aktif").length,
+    classesCount: data.classes.length,
+  },
+  announcements: data.announcements,
+  canteen: data.canteen,
+  books: data.books.map(({ pdfData, ...rest }) => ({
+    ...rest,
+    hasPdf: Boolean(pdfData),
+  })),
+  serviceSettings: data.serviceSettings,
+  serviceOfficers: data.serviceOfficers,
+  healthArticles: data.healthArticles,
+  uksDuties: data.uksDuties,
+});
+
+/** Simpan salinan data publik untuk situs tanpa login. */
+export function publishPublicData(data: AppData) {
+  const payload = buildPublicPayload(data);
+  const serialized = JSON.stringify(payload);
+  if (serialized === lastPublicJSON) return;
+  lastPublicJSON = serialized;
+  setDoc(doc(db, PUBLIC_DOC_PATH), payload).catch((err) => {
+    console.error("Gagal menyimpan data publik:", err?.code || err?.message || err);
+  });
+}
 
 type ListKey = {
   [K in keyof AppData]: AppData[K] extends Array<any> ? K : never;
@@ -25,6 +60,7 @@ interface StoreContext {
   replace: <K extends ListKey>(key: K, items: AppData[K]) => void;
   remove: <K extends ListKey>(key: K, id: string) => void;
   setProfile: (p: SchoolProfile) => void;
+  setPublicSite: (p: PublicSiteContent) => void;
   setServices: (s: ServiceSettings) => void;
   setSubjectJp: (jp: Record<string, number>) => void;
   reset: () => void;
@@ -159,6 +195,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .then(() => {
           lastWritten.current = serialized;
           if (pendingWrite.current === serialized) pendingWrite.current = null;
+          // Salin bagian publik ke dokumen terpisah agar situs publik bisa membaca tanpa login.
+          publishPublicData(data);
         })
         .catch((err) => {
           // Tetap jalan di memori, tetapi beri tahu agar kegagalan simpan terlihat.
@@ -170,6 +208,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }, 700);
     return () => clearTimeout(timer);
   }, [data, ready, notify]);
+
+  // Salin data publik sekali setelah data sekolah siap dibaca.
+  useEffect(() => {
+    if (ready) publishPublicData(data);
+  }, [ready, data]);
 
   // Ujian Terjadwal otomatis menjadi Berlangsung saat jam mulainya tiba.
   useEffect(() => {
@@ -212,6 +255,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setProfile = useCallback((p: SchoolProfile) => setData((d) => ({ ...d, profile: p })), []);
+  const setPublicSite = useCallback(
+    (p: PublicSiteContent) => setData((d) => ({ ...d, publicSite: p })),
+    [],
+  );
   const setServices = useCallback(
     (s: ServiceSettings) => setData((d) => ({ ...d, serviceSettings: s })),
     [],
@@ -223,8 +270,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => setData(seed), []);
 
   const value = useMemo(
-    () => ({ data, ready, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify }),
-    [data, ready, save, replace, remove, setProfile, setServices, setSubjectJp, reset, toasts, notify],
+    () => ({ data, ready, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify }),
+    [data, ready, save, replace, remove, setProfile, setPublicSite, setServices, setSubjectJp, reset, toasts, notify],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
