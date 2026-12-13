@@ -561,15 +561,23 @@ function StudentPortal({
     setAnswer(id, (current.includes(letter) ? current.filter((l) => l !== letter) : [...current, letter]).sort().join("|"));
   };
 
-  const finish = async (auto = false) => {
+  // skipConfirm dipakai saat konfirmasi sudah ditampilkan (tombol Hentikan Ujian)
+  // dan saat waktu habis. Konfirmasi batal tidak boleh mengunci tombol.
+  const finish = async (skipConfirm = false) => {
     if (!active || !student || finishingRef.current) return;
     finishingRef.current = true;
     const unanswered = questions.filter((q) => !(answers[q.id] ?? "").trim()).length;
-    if (!auto && !(await confirmDialog({
-      title: "Kumpulkan jawaban?",
-      message: unanswered ? `${unanswered} soal belum dijawab.` : "Semua soal sudah dijawab.",
-      confirmLabel: "Kumpulkan",
-    }))) return;
+    if (!skipConfirm) {
+      const ok = await confirmDialog({
+        title: "Kumpulkan jawaban?",
+        message: unanswered ? `${unanswered} soal belum dijawab.` : "Semua soal sudah dijawab.",
+        confirmLabel: "Kumpulkan",
+      });
+      if (!ok) {
+        finishingRef.current = false;
+        return;
+      }
+    }
     const { score } = gradeAnswers(questions, answers);
     const existing = data.examResults.find((r) => r.examId === active.id && r.studentId === student.id);
     const result: ExamResult = {
@@ -598,7 +606,7 @@ function StudentPortal({
         setAnswer={setAnswer}
         toggleComplex={toggleComplex}
         remaining={remaining}
-        onSubmit={finish}
+        onSubmit={() => void finish(true)}
       />
     );
   }
@@ -625,7 +633,13 @@ function StudentPortal({
               <p className="text-[10px] uppercase tracking-[0.16em] text-[#878D9E]">Hasil ujian</p>
               <p className="mt-1 text-base font-bold">{last.title}</p>
               <p className="mt-1 text-3xl font-bold text-[#5B60D6]">{last.showScore ? last.score : "--"}<span className="text-xs font-normal text-[#878D9E]">{last.showScore ? " / 100" : ""}</span></p>
-              <p className="mt-1 text-xs text-[#4A5163]">{last.passed ? "Selamat, nilai mencapai KKM." : "Nilai belum mencapai KKM. Ikuti remedial dari guru."}</p>
+              <p className="mt-1 text-xs text-[#4A5163]">
+                {last.showScore
+                  ? last.passed
+                    ? "Selamat, nilai mencapai KKM."
+                    : "Nilai belum mencapai KKM. Ikuti remedial dari guru."
+                  : "Nilai belum dipublikasikan oleh guru."}
+              </p>
             </div>
           )}
 
@@ -686,7 +700,9 @@ function StudentPortal({
                   <tr key={r.id} className="border-b border-[#F1F3F8] last:border-0">
                     <td className="px-4 py-3">{data.exams.find((e) => e.id === r.examId)?.title ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-[#6B7280]">{r.submittedAt ?? "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{data.exams.find((e) => e.id === r.examId)?.showResult ? r.score : "--"}</td>
+                    <td className="px-4 py-3 text-right font-semibold">
+                      {data.exams.find((e) => e.id === r.examId)?.showResult === false ? "--" : r.score}
+                    </td>
                   </tr>
                 ))}
                 {results.filter((r) => r.status === "Selesai").length === 0 && (
