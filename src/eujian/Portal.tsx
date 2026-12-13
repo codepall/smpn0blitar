@@ -800,7 +800,7 @@ function ExamTaker({
               </div>
             )}
           </div>
-          <button onClick={() => setShowSettings(true)} className="text-[#6B7280] hover:text-[#171A2B]" aria-label="Pengaturan"><GearIcon size={18} /></button>
+          <button onClick={() => { setShowNotif(false); setShowSettings(true); }} className="text-[#6B7280] hover:text-[#171A2B]" aria-label="Pengaturan"><GearIcon size={18} /></button>
         </div>
       </header>
 
