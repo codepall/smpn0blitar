@@ -5,6 +5,8 @@ import {
   Bell, Settings as GearIcon, ChevronLeft, ChevronRight, CheckSquare, Square,
 } from "lucide-react";
 import { seed } from "../data/seed";
+import { auth } from "../firebase";
+import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import type { AppData, Exam, ExamQuestion, ExamResult, QuestionType, Student, UserAccount } from "../types";
 import { dayOfDate, goHomeTime } from "../lib/bell";
@@ -76,10 +78,74 @@ export default function Portal() {
   });
   const [session, setSession] = useState<UserAccount | null>(null);
 
+  // Data sekolah hanya dibaca setelah pengguna masuk lewat Firebase Auth.
+  const [uid, setUid] = useState<string | null>(null);
+  const [loginName, setLoginName] = useState("");
   useEffect(() => {
-    const unsub = subscribeAppData((next) => setData(next));
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setUid(u?.uid ?? null);
+      if (!u) {
+        setSession(null);
+        setSessionId(null);
+      }
+    });
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    if (!uid) {
+      setData(seed);
+      return;
+    }
+    const unsub = subscribeAppData((next) => setData(next));
+    return () => unsub();
+  }, [uid]);
+
+  // Setelah masuk, cocokkan akun dengan daftar pengguna sekolah.
+  useEffect(() => {
+    if (!uid || !loginName || data.users.length === 0) return;
+    const name = loginName.toLowerCase();
+    const user = data.users.find(
+      (u) =>
+        u.status === "Aktif" &&
+        ((u.username ?? "").toLowerCase() === name || (u.email ?? "").toLowerCase() === name),
+    );
+    if (!user) {
+      signOut(auth);
+      setError("Akun ini belum terdaftar sebagai pengguna sekolah.");
+      setLoginName("");
+      return;
+    }
+    if (tab === "siswa" && user.role !== "Murid") {
+      signOut(auth);
+      setError("Akun ini bukan akun siswa. Pilih tab Guru.");
+      setLoginName("");
+      return;
+    }
+    if (tab === "guru" && user.role === "Murid") {
+      signOut(auth);
+      setError("Akun siswa harus masuk lewat tab Siswa.");
+      setLoginName("");
+      return;
+    }
+    if (user.role === "Murid" && !(user.services ?? ["E-Ujian"]).includes("E-Ujian")) {
+      signOut(auth);
+      setError("Akun ini tidak punya akses E-Ujian.");
+      setLoginName("");
+      return;
+    }
+    setSession(user);
+    setSessionId(user.id);
+    sessionStorage.setItem("eujian-session", user.id);
+    persist({
+      ...data,
+      users: data.users.map((u) =>
+        u.id === user.id ? { ...u, lastLogin: new Date().toISOString().slice(0, 16).replace("T", " ") } : u,
+      ),
+    });
+    setLoginName("");
+    setPassword("");
+  }, [uid, loginName, data]);
 
   useEffect(() => {
     if (sessionId) {
@@ -100,42 +166,29 @@ export default function Portal() {
     saveAppData(next);
   };
 
-  const login = (e: React.FormEvent) => {
+  /** Masuk lewat Firebase Auth. Siswa memakai NIS, guru memakai email. */
+  const login = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const user = data.users.find(
-      (u) =>
-        u.status === "Aktif" &&
-        ((u.username ?? "").toLowerCase() === username.trim().toLowerCase() ||
-          (u.email && u.email.toLowerCase() === username.trim().toLowerCase())),
-    );
-    if (!user || (user.password ?? "12345678") !== password) {
-      return setError("Username atau kata sandi salah.");
+    const name = username.trim();
+    if (!name || !password) return setError("Isi username dan kata sandi.");
+    const email = name.includes("@") ? name.toLowerCase() : `${name.toLowerCase()}@murid.smpn0blitar.sch.id`;
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      setLoginName(name);
+      setUsername("");
+    } catch {
+      setError("Username atau kata sandi salah.");
     }
-    if (tab === "siswa" && user.role !== "Murid") return setError("Akun ini bukan akun siswa. Pilih tab Guru.");
-    if (tab === "guru" && user.role === "Murid") return setError("Akun siswa harus masuk lewat tab Siswa.");
-    if (user.role === "Murid" ? !(user.services ?? ["E-Ujian"]).includes("E-Ujian") : false) {
-      return setError("Akun ini tidak punya akses E-Ujian.");
-    }
-    setSession(user);
-    setSessionId(user.id);
-    sessionStorage.setItem("eujian-session", user.id);
-    persist({
-      ...data,
-      users: data.users.map((u) =>
-        u.id === user.id
-          ? { ...u, lastLogin: new Date().toISOString().slice(0, 16).replace("T", " ") }
-          : u,
-      ),
-    });
-    setUsername("");
-    setPassword("");
   };
 
   const logout = () => {
     sessionStorage.removeItem("eujian-session");
     setSessionId(null);
     setSession(null);
+    signOut(auth).catch(() => {
+      /* sesi lokal tetap dibersihkan */
+    });
   };
 
   if (!session) {

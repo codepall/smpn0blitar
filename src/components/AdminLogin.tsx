@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { auth } from "../firebase";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, signOut } from "firebase/auth";
+
+/** Akun siswa memakai domain ini dan tidak boleh masuk halaman pengelola. */
+const STUDENT_DOMAIN = "@murid.smpn0blitar.sch.id";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
@@ -13,7 +16,15 @@ export default function AdminLogin() {
     setBusy(true);
     setError("");
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      if (email.trim().toLowerCase().endsWith(STUDENT_DOMAIN)) {
+        setError("Akun siswa tidak boleh masuk halaman pengelola.");
+        return;
+      }
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+      if ((credential.user.email ?? "").toLowerCase().endsWith(STUDENT_DOMAIN)) {
+        await signOut(auth);
+        setError("Akun siswa tidak boleh masuk halaman pengelola.");
+      }
     } catch (err: any) {
       setError("Email atau password salah.");
     } finally {

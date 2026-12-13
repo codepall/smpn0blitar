@@ -8,6 +8,7 @@ import { PageHeader, Card, Badge, Button, Modal, SearchInput, SearchSelect, Fiel
 import * as XLSX from "xlsx";
 import { longDate } from "../lib/format";
 import { dayOfDate, goHomeTime } from "../lib/bell";
+import { jakartaNow } from "../lib/examTime";
 import InsertBar from "../components/InsertBar";
 import { RichText } from "../components/RichText";
 import QuestionBank from "./QuestionBank";
@@ -219,6 +220,10 @@ export default function Exams() {
     if (editing.duration < 10) return notify("Durasi minimal 10 menit.", "error");
     const end = editing.end?.trim() || defaultExamEnd(editing.date);
     const title = editing.title.trim() || `${editing.type} ${editing.subject}`;
+    // Jadwal yang dimajukan ke waktu yang belum tiba kembali menjadi Terjadwal.
+    const now = jakartaNow();
+    const startsLater = Boolean(editing.date && editing.start) && `${editing.date} ${editing.start}` > `${now.date} ${now.time}`;
+    const status = startsLater && editing.status === "Berlangsung" ? "Terjadwal" : editing.status;
     const id = editing.id || uid("ex");
     const previous = editing.id ? data.exams.find((x) => x.id === editing.id) : null;
     const selectedPackage = data.questionPackages.find((p) => p.id === editing.packageId);
@@ -239,6 +244,7 @@ export default function Exams() {
       classIds: [],
       teacherId: editing.teacherId || data.teachers[0]?.id || "",
       end,
+      status,
       questions: packageQuestions.length || editing.questions,
       packageId: selectedPackage?.id ?? "",
     });
