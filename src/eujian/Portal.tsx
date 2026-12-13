@@ -413,6 +413,7 @@ function StudentPortal({
     [data.examResults, student?.id],
   );
   const [tokenInput, setTokenInput] = useState("");
+  const [enteredExamIds, setEnteredExamIds] = useState<string[]>([]);
   const [tokenFor, setTokenFor] = useState<Exam | null>(null);
   const [token, setToken] = useState("");
   const [active, setActive] = useState<Exam | null>(null);
@@ -465,7 +466,19 @@ function StudentPortal({
     setError("");
     const found = data.exams.find((e) => e.token === tokenInput.trim().toUpperCase());
     if (!found) return setError("Token ujian tidak ditemukan.");
-    openExam(found);
+    const done = results.find((r) => r.examId === found.id && r.status === "Selesai");
+    if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75) });
+    if (!examOpen(found)) return setError("Ujian belum dibuka guru.");
+    if (data.examQuestions.filter((q) => q.examId === found.id).length === 0) return setError("Soal ujian belum tersedia.");
+    if (enteredExamIds.includes(found.id)) return setError("Ujian sudah ada di daftar ujian.");
+    setEnteredExamIds((prev) => [...prev, found.id]);
+    setTokenInput("");
+  };
+
+  const startFromList = (exam: Exam) => {
+    void confirmDialog({ title: `Masuk ujian ${exam.title}?`, confirmLabel: "Mulai Mengerjakan" }).then((ok) => {
+      if (ok) startExam(exam);
+    });
   };
 
   const confirmToken = (e: React.FormEvent) => {
@@ -560,6 +573,32 @@ function StudentPortal({
               Masuk ujian
             </button>
           </div>
+
+          {enteredExamIds.length > 0 && (
+            <>
+              <h2 className="mb-2 mt-8 text-sm font-bold">Daftar ujian</h2>
+              <div className="space-y-3">
+                {enteredExamIds.map((id) => {
+                  const exam = data.exams.find((e) => e.id === id);
+                  if (!exam) return null;
+                  return (
+                    <div key={id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E5EE] bg-white p-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#171A2B]">{exam.title}</p>
+                        <p className="text-xs text-[#6B7280]">{exam.subject} · {exam.duration} menit</p>
+                      </div>
+                      <button
+                        onClick={() => startFromList(exam)}
+                        className="shrink-0 rounded-lg bg-[#5B60D6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#464CB9]"
+                      >
+                        Mulai Mengerjakan
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
           <h2 className="mb-2 mt-8 text-sm font-bold">Riwayat nilai</h2>
           <div className="overflow-x-auto rounded-2xl border border-[#E2E5EE] bg-white">
