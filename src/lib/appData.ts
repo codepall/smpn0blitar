@@ -1,4 +1,4 @@
-import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDocFromServer, onSnapshot, updateDoc } from "firebase/firestore";
 import { db } from "../firebase";
 import { seed } from "../data/seed";
 import { migrate } from "../store";
@@ -38,17 +38,12 @@ export function subscribeAppData(cb: (data: AppData) => void): () => void {
     (snap) => {
       if (snap.exists()) {
         const data = migrate(snap.data());
-        lastSnapshot = data;
+        // Bacaan dari cache tidak boleh menjadi dasar penyimpanan.
+        lastSnapshot = snap.metadata.fromCache ? null : data;
         cb(data);
       } else {
+        // Jangan pernah membuat dokumen dari data contoh: itu menghapus data asli.
         lastSnapshot = null;
-        setDoc(REF, seed)
-          .then(() => {
-            lastSnapshot = seed;
-          })
-          .catch(() => {
-            /* izin tulis ditolak; biarkan kosong supaya tidak menimpa data */
-          });
         cb(seed);
       }
     },
@@ -81,7 +76,7 @@ export function saveAppData(data: AppData): void {
 
   void (async () => {
     try {
-      const snap = await getDoc(REF);
+      const snap = await getDocFromServer(REF);
       if (!snap.exists()) {
         console.error("Perubahan tidak disimpan: dokumen data sekolah tidak ada.");
         return;

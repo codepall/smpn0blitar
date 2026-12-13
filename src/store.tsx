@@ -3,7 +3,7 @@ import { seed } from "./data/seed";
 import type { AppData, BankQuestion, PublicSiteContent, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
 import { auth, db } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDocFromServer, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { examStatusNow, jakartaNow } from "./lib/examTime";
 import { mergeValue } from "./lib/mergeWrite";
 
@@ -169,16 +169,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setData(merged);
           lastWritten.current = serialized;
           pendingWrite.current = null;
-          setCanSave(true);
+          // Hanya bacaan dari server yang boleh menjadi dasar penyimpanan.
+          // Bacaan dari cache bisa kosong saat jaringan bermasalah.
+          setCanSave(!snap.metadata.fromCache);
         } else {
-          setDoc(ref, seed)
-            .then(() => {
-              lastWritten.current = JSON.stringify(seed);
-              setCanSave(true);
-            })
-            .catch((err) => {
-              console.error("Gagal membuat data sekolah awal:", err?.code || err?.message || err);
-            });
+          // Dokumen data sekolah tidak boleh dibuat ulang dari data contoh.
+          // Menulis data contoh di sini pernah menghapus seluruh data sekolah.
+          console.error("Dokumen data sekolah tidak ditemukan. Penyimpanan dikunci.");
+          lastWritten.current = "";
+          setCanSave(false);
         }
         setReady(true);
       },
@@ -212,7 +211,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // usang tidak menghapus data yang sudah ada di server.
       const write = changedKeys.length === 0
         ? Promise.resolve()
-        : getDoc(ref).then((snap) => {
+        : getDocFromServer(ref).then((snap) => {
             if (!snap.exists()) throw new Error("dokumen data sekolah tidak ada");
             const server = snap.data() as Record<string, unknown>;
             const changes: Record<string, unknown> = {};
