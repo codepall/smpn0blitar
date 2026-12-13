@@ -19,6 +19,7 @@ export type Role = "admin" | "guru" | "siswa";
 
 const ROLE_KEY = "eujian-role";
 const SESSION_KEY = "eujian-session";
+const ACTIVE_EXAM_KEY = "eujian-active-exam";
 const STUDENT_DOMAIN = "@murid.smpn0blitar.sch.id";
 const STAFF_DOMAIN = "@smpn0blitar.sch.id";
 const letters = ["A", "B", "C", "D", "E"];
@@ -174,6 +175,7 @@ export default function Portal() {
       if (!(await confirmDialog({ title: "Keluar dari portal E-Ujian?", confirmLabel: "Keluar", tone: "danger" }))) return;
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(ROLE_KEY);
+      sessionStorage.removeItem(ACTIVE_EXAM_KEY);
       setUser(null);
       setStage("landing");
       signOut(auth).catch(() => {
@@ -456,6 +458,9 @@ function StudentPortal({
     const exam = data.exams.find((e) => e.id === inProgress.examId);
     if (!exam) return;
     if (!data.examQuestions.some((q) => q.examId === exam.id)) return;
+    // Hanya pulihkan otomatis setelah refresh; setelah login ulang (marker hilang)
+    // siswa melanjutkan lewat tombol "Mulai Mengerjakan" di daftar ujian.
+    if (sessionStorage.getItem(ACTIVE_EXAM_KEY) !== inProgress.examId) return;
     finishingRef.current = false;
     setActive(exam);
     setAnswers(inProgress.answers ?? {});
@@ -485,6 +490,7 @@ function StudentPortal({
           answers: {},
         };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
+    sessionStorage.setItem(ACTIVE_EXAM_KEY, exam.id);
     setActive(exam);
     setAnswers(existing?.answers ?? {});
     const elapsed = existing?.startedAt ? (Date.now() - new Date(existing.startedAt).getTime()) / 1000 : 0;
@@ -576,6 +582,7 @@ function StudentPortal({
       answers,
     };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
+    sessionStorage.removeItem(ACTIVE_EXAM_KEY);
     setLast({ title: active.title, score, passed: score >= (active.kkm ?? 75), showScore: active.showResult !== false });
     setActive(null);
     finishingRef.current = false;
