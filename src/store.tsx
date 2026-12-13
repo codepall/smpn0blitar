@@ -163,6 +163,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setReady(true);
       },
       () => {
+        // Kegagalan baca tidak boleh membuat data seed menimpa data server.
+        lastWritten.current = JSON.stringify(seed);
         setReady(true);
       },
     );
@@ -173,6 +175,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     const serialized = JSON.stringify(data);
     if (serialized === lastWritten.current) return;
+    // Jangan tulis data seed kosong ke server (mencegah kehilangan data).
+    if (!lastWritten.current && serialized === JSON.stringify(seed)) return;
     pendingWrite.current = serialized;
     const timer = setTimeout(() => {
       const ref = doc(db, DOC_PATH);

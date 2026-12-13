@@ -10,7 +10,7 @@ import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import "./index.css";
 
 function AdminGate() {
-  const { data, save } = useStore();
+  const { data, save, ready } = useStore();
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -23,6 +23,9 @@ function AdminGate() {
   }, []);
 
   useEffect(() => {
+    // Tunggu data sekolah selesai dibaca dari Firestore sebelum membuat akun.
+    // Jika tidak, data seed kosong bisa menimpa data sekolah yang sudah ada.
+    if (!ready) return;
     if (!authUser) return;
     // Akun siswa tidak boleh menjadi pengguna halaman pengelola.
     if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) {
@@ -43,7 +46,7 @@ function AdminGate() {
         username: authUser.email || "",
       });
     }
-  }, [authUser, data.users, save]);
+  }, [ready, authUser, data.users, save]);
 
   const appUser =
     authUser &&

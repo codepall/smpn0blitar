@@ -59,10 +59,8 @@ export function subscribeAppData(cb: (data: AppData) => void): () => void {
  */
 export function saveAppData(data: AppData): void {
   if (!lastSnapshot) {
+    // Belum ada data dasar dari server; jangan timpa dokumen dengan data lokal.
     lastSnapshot = data;
-    setDoc(REF, data).catch(() => {
-      /* ignore */ 
-    });
     return;
   }
   const changes: Record<string, unknown> = {};
