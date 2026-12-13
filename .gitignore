@@ -26,3 +26,6 @@ npm-debug.log*
 .env
 .env.*
 /freebuff-sites-build/
+
+# TypeScript build cache
+*.tsbuildinfo

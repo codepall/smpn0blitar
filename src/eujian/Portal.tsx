@@ -8,6 +8,7 @@ import { seed } from "../data/seed";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import type { AppData, Exam, ExamQuestion, ExamResult, QuestionType, Student, UserAccount } from "../types";
 import { dayOfDate, goHomeTime } from "../lib/bell";
+import { examOpen } from "../lib/examTime";
 import InsertBar from "../components/InsertBar";
 import { RichText } from "../components/RichText";
 
@@ -270,7 +271,7 @@ function StudentPortal({
     setError("");
     const found = data.exams.find((e) => e.token === tokenInput.trim().toUpperCase());
     if (!found) return setError("Token ujian tidak ditemukan.");
-    if (found.status === "Terjadwal" || found.status === "Draft") return setError("Ujian belum dibuka guru.");
+    if (!examOpen(found)) return setError("Ujian belum dibuka guru.");
     if (data.examQuestions.filter((q) => q.examId === found.id).length === 0) return setError("Soal ujian belum tersedia.");
     const done = results.find((r) => r.examId === found.id && r.status === "Selesai");
     if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75) });
@@ -298,7 +299,7 @@ function StudentPortal({
     setError("");
     const done = results.find((r) => r.examId === exam.id && r.status === "Selesai");
     if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75) });
-    if (exam.status === "Terjadwal") return setError("Ujian belum dibuka guru.");
+    if (!examOpen(exam)) return setError("Ujian belum dibuka guru.");
     if (data.examQuestions.filter((q) => q.examId === exam.id).length === 0) {
       return setError("Soal ujian belum tersedia.");
     }

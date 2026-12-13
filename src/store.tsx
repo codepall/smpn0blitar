@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { seed } from "./data/seed";
 import type { AppData, BankQuestion, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
 import { db } from "./firebase";
-import { doc, onSnapshot, setDoc } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { examStatusNow, jakartaNow } from "./lib/examTime";
 
 export const STORAGE_KEY = "smpn2-blitar-v9";
 const DOC_PATH = "schools/main";
@@ -92,6 +93,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ready, setReady] = useState(false);
   const lastWritten = useRef<string>("");
+  // Perubahan lokal yang belum selesai ditulis ke Firestore.
+  const pendingWrite = useRef<string | null>(null);
 
   useEffect(() => {
     const ref = doc(db, DOC_PATH);
@@ -100,8 +103,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (snap) => {
         if (snap.exists()) {
           const merged = migrate(snap.data());
+          const serialized = JSON.stringify(merged);
+          // Snapshot lama tidak boleh menghapus perubahan lokal yang belum tersimpan.
+          if (pendingWrite.current && serialized !== pendingWrite.current) {
+            setReady(true);
+            return;
+          }
           setData(merged);
-          lastWritten.current = JSON.stringify(merged);
+          lastWritten.current = serialized;
+          pendingWrite.current = null;
         } else {
           setDoc(ref, seed).catch(() => {
             /* ignore */ 
@@ -121,17 +131,57 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     const serialized = JSON.stringify(data);
     if (serialized === lastWritten.current) return;
+    pendingWrite.current = serialized;
     const timer = setTimeout(() => {
-      setDoc(doc(db, DOC_PATH), data)
+      const ref = doc(db, DOC_PATH);
+      const previous = lastWritten.current;
+      let write: Promise<unknown>;
+      if (!previous) {
+        write = setDoc(ref, data);
+      } else {
+        // Hanya tulis bagian yang berubah, agar perubahan dari portal tidak tertimpa.
+        const before = JSON.parse(previous) as Record<string, unknown>;
+        const current = data as unknown as Record<string, unknown>;
+        const changes: Record<string, unknown> = {};
+        for (const key of Object.keys(data)) {
+          const now = current[key];
+          if (JSON.stringify(now) !== JSON.stringify(before[key])) changes[key] = now;
+        }
+        write = Object.keys(changes).length === 0 ? Promise.resolve() : updateDoc(ref, changes);
+      }
+      write
         .then(() => {
           lastWritten.current = serialized;
+          if (pendingWrite.current === serialized) pendingWrite.current = null;
         })
         .catch(() => {
-          /* keep working in memory */ 
+          /* keep working in memory */
+          if (pendingWrite.current === serialized) pendingWrite.current = null;
         });
     }, 700);
     return () => clearTimeout(timer);
   }, [data, ready]);
+
+  // Ujian Terjadwal otomatis menjadi Berlangsung saat jam mulainya tiba.
+  useEffect(() => {
+    if (!ready) return;
+    const tick = () => {
+      const now = jakartaNow();
+      setData((d) => {
+        let changed = false;
+        const exams = d.exams.map((e) => {
+          const status = examStatusNow(e, now);
+          if (status === e.status) return e;
+          changed = true;
+          return { ...e, status };
+        });
+        return changed ? { ...d, exams } : d;
+      });
+    };
+    tick();
+    const timer = setInterval(tick, 10000);
+    return () => clearInterval(timer);
+  }, [ready]);
 
   const notify = useCallback((message: string, tone: Toast["tone"] = "success") => {
     const id = Date.now() + Math.random();
