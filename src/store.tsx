@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { seed } from "./data/seed";
 import type { AppData, BankQuestion, PublicSiteContent, QuestionPackage, SchoolProfile, ServiceSettings } from "./types";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
+import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { examStatusNow, jakartaNow } from "./lib/examTime";
 import { mergeValue } from "./lib/mergeWrite";
@@ -132,6 +133,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ready, setReady] = useState(false);
   const [canSave, setCanSave] = useState(false);
+  // Pembacaan Firestore bergantung pada status masuk. Langganan dibuat ulang
+  // setiap kali pengguna berganti, supaya izin baca yang belum siap tidak
+  // membuat aplikasi memakai data contoh.
+  const [uid, setUid] = useState<string | null>(null);
+
+  useEffect(() => onAuthStateChanged(auth, (u) => setUid(u?.uid ?? null)), []);
   const lastWritten = useRef<string>("");
   // Perubahan lokal yang belum selesai ditulis ke Firestore.
   const pendingWrite = useRef<string | null>(null);
@@ -146,6 +153,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const ref = doc(db, DOC_PATH);
+    setCanSave(false);
+    setReady(false);
     const unsub = onSnapshot(
       ref,
       (snap) => {
@@ -182,7 +191,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     );
     return () => unsub();
-  }, []);
+  }, [uid]);
 
   useEffect(() => {
     if (!ready || !canSave) return;
