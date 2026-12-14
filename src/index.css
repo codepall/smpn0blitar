@@ -6,8 +6,10 @@
   color-scheme: light;
 }
 
+/* E-Ujian memakai font SF Pro. Di perangkat Apple, -apple-system memakai
+   SF Pro asli; di luar Apple dipakai cadangan yang tersedia. */
 #eujian-root {
-  font-family: "Plus Jakarta Sans", Segoe UI, system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
 
 html,
