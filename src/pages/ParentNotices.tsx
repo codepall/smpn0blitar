@@ -7,10 +7,10 @@ import {
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, SearchInput, SearchSelect, Field, Tabs, EmptyState, Avatar, Progress } from "../components/ui";
 import { longDate, shortDate } from "../lib/format";
+import { useToday } from "../lib/useToday";
 import * as XLSX from "xlsx";
 import type { ParentNotice } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const categories: ParentNotice["category"][] = ["Kehadiran", "Nilai", "Umum", "Tata Tertib", "Perpustakaan"];
 
 const categoryTone: Record<ParentNotice["category"], "green" | "red" | "amber" | "blue" | "violet"> = {
@@ -24,6 +24,7 @@ const categoryTone: Record<ParentNotice["category"], "green" | "red" | "amber" |
 
 export default function ParentNotices() {
   const { data, save, notify } = useStore();
+  const TODAY = useToday();
   const [view, setView] = useState<"kirim" | "riwayat">("kirim");
   const [studentId, setStudentId] = useState("");
   const [category, setCategory] = useState<ParentNotice["category"]>("Kehadiran");

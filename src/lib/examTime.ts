@@ -65,5 +65,27 @@ export const examStatusNow = (exam: Exam, now = jakartaNow()): ExamStatus => {
   return exam.status;
 };
 
+/** Batas pengumpulan ujian dalam milidetik (WIB), atau null bila jadwal belum diisi. */
+export const examEndMs = (exam: Exam): number | null => {
+  const key = endKey(exam);
+  if (!key) return null;
+  const [date, time] = key.split(" ");
+  const ms = Date.parse(`${date}T${time}:00+07:00`);
+  return Number.isNaN(ms) ? null : ms;
+};
+
+/**
+ * Sisa waktu siswa dalam detik: durasi ujian dari waktu mulai siswa,
+ * tetapi tidak boleh melewati batas pengumpulan ujian.
+ */
+export const examRemainingSeconds = (exam: Exam, startedAt: string, nowMs = Date.now()) => {
+  const startMs = new Date(startedAt).getTime();
+  const elapsed = Number.isNaN(startMs) ? 0 : (nowMs - startMs) / 1000;
+  const durationLeft = exam.duration ? exam.duration * 60 - Math.floor(elapsed) : Infinity;
+  const end = examEndMs(exam);
+  const endLeft = end == null ? Infinity : Math.floor((end - nowMs) / 1000);
+  return Math.max(0, Math.min(durationLeft, endLeft));
+};
+
 /** Ujian boleh dikerjakan, walau status di database masih Terjadwal. */
 export const examOpen = (exam: Exam, now = jakartaNow()) => examStatusNow(exam, now) === "Berlangsung";

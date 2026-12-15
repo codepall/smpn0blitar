@@ -1,10 +1,9 @@
 import { BookOpen, HeartPulse, ShoppingBasket, Ruler, CalendarHeart, Salad, FileText, TrendingUp } from "lucide-react";
 import { useStore } from "../store";
 import { longDate, rupiah, shortRupiah } from "../lib/format";
+import { useToday } from "../lib/useToday";
 import { bmiStatus, bmiValue, lunchScore } from "../lib/bmi";
 import type { ServiceSettings } from "../types";
-
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 
 const Box = ({ title, icon: Icon, children }: { title: string; icon: typeof BookOpen; children: React.ReactNode }) => (
   <section className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -18,6 +17,7 @@ const Box = ({ title, icon: Icon, children }: { title: string; icon: typeof Book
 
 export default function ServicePreview({ service }: { service: keyof ServiceSettings }) {
   const { data } = useStore();
+  const TODAY = useToday();
   const settings = data.serviceSettings[service];
   const studentById = new Map(data.students.map((s) => [s.id, s]));
   const className = new Map(data.classes.map((c) => [c.id, c.name]));

@@ -5,10 +5,10 @@ import {
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, Modal, Field, SearchSelect, SearchInput, EmptyState, Avatar, Progress, Tabs } from "../components/ui";
 import { longDate } from "../lib/format";
+import { todayJakarta, useToday } from "../lib/useToday";
 import * as XLSX from "xlsx";
 import type { ConductRecord } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const tiers = [25, 50, 75, 100];
 
 const violationPresets: [string, number][] = [
@@ -34,7 +34,7 @@ const achievementPresets: [string, number][] = [
 const blank = (): ConductRecord => ({
   id: "",
   studentId: "",
-  date: TODAY,
+  date: todayJakarta(),
   kind: "Pelanggaran",
   category: violationPresets[0][0],
   points: violationPresets[0][1],
@@ -44,6 +44,7 @@ const blank = (): ConductRecord => ({
 
 export default function Conduct() {
   const { data, save, remove, notify } = useStore();
+  const TODAY = useToday();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "Pelanggaran" | "Prestasi">("all");
   const [adding, setAdding] = useState(false);

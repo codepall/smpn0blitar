@@ -5,14 +5,15 @@ import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, Modal, SearchInput, SearchSelect, Field, Tabs, EmptyState, Progress } from "../components/ui";
 import * as XLSX from "xlsx";
 import { rupiah, shortRupiah, shortDate } from "../lib/format";
+import { useToday } from "../lib/useToday";
 import type { CanteenItem, CanteenSale } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const categories: CanteenItem["category"][] = ["Makanan", "Minuman", "Snack"];
 const blankItem = (): CanteenItem => ({ id: "", name: "", category: "Makanan", price: 5000, stock: 10, sold: 0 });
 
 export default function Canteen() {
   const { data, save, notify } = useStore();
+  const TODAY = useToday();
   const [view, setView] = useState<"menu" | "transaksi">("menu");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<"all" | CanteenItem["category"]>("all");
@@ -59,7 +60,7 @@ export default function Canteen() {
         return okQ && okP;
       })
       .sort((a, b) => (a.date < b.date ? 1 : -1));
-  }, [data.canteenSales, itemById, nameById, q, period]);
+  }, [data.canteenSales, itemById, nameById, q, period, TODAY]);
 
   const saveItem = (e: React.FormEvent) => {
     e.preventDefault();

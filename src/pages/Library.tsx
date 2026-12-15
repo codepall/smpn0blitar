@@ -7,25 +7,23 @@ import ServicePreview from "../components/ServicePreview";
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, Modal, SearchInput, Field, Progress, EmptyState, Avatar, SearchSelect, Tabs } from "../components/ui";
 import { longDate } from "../lib/format";
+import { useToday } from "../lib/useToday";
 import * as XLSX from "xlsx";
 import type { Book, BookLoan } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const addDays = (iso: string, n: number) => {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const DUE_SOON = addDays(TODAY, 3);
-const DEFAULT_DUE = addDays(TODAY, 7);
 const blank = (): Book => ({ id: "", title: "", author: "", category: "Pelajaran", code: "", stock: 1, borrowed: 0 });
 const MAX_PDF = 2_000_000;
 const categories = ["Novel", "Sains", "Pelajaran", "Sejarah", "Informatika", "Ekonomi", "Bahasa", "Biografi", "Pengembangan Diri"];
 
-const loanStatus = (loan: BookLoan) => {
+const loanStatus = (loan: BookLoan, today: string, dueSoon: string) => {
   if (loan.returnedAt) return "Kembali" as const;
-  if (loan.dueAt < TODAY) return "Terlambat" as const;
-  if (loan.dueAt <= DUE_SOON) return "Jatuh tempo" as const;
+  if (loan.dueAt < today) return "Terlambat" as const;
+  if (loan.dueAt <= dueSoon) return "Jatuh tempo" as const;
   return "Dipinjam" as const;
 };
 
@@ -38,6 +36,9 @@ const loanTone: Record<ReturnType<typeof loanStatus>, "green" | "red" | "amber" 
 
 export default function Library() {
   const { data, save, notify } = useStore();
+  const TODAY = useToday();
+  const DUE_SOON = addDays(TODAY, 3);
+  const DEFAULT_DUE = addDays(TODAY, 7);
   const [tab, setTab] = useState<"katalog" | "peminjaman">("katalog");
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
@@ -330,7 +331,7 @@ export default function Library() {
                 {shownLoans.map((loan) => {
                   const student = studentById.get(loan.studentId);
                   const book = bookById.get(loan.bookId);
-                  const status = loanStatus(loan);
+                  const status = loanStatus(loan, TODAY, DUE_SOON);
                   return (
                     <tr key={loan.id} className="table-row">
                       <td className="px-5 py-3">

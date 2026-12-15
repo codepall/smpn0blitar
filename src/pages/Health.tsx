@@ -6,21 +6,21 @@ import {
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, Modal, SearchInput, SearchSelect, Field, Tabs, EmptyState, Progress, Avatar } from "../components/ui";
 import { longDate } from "../lib/format";
+import { todayJakarta, useToday } from "../lib/useToday";
 import * as XLSX from "xlsx";
 import { bmiStatus, bmiTone, bmiValue, lunchScore } from "../lib/bmi";
 import ServicePreview from "../components/ServicePreview";
 import type { HealthMeasurement, HealthVisit, HealthyLunch, Medicine, MenstrualRecord } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const blankVisit = (): HealthVisit => ({
-  id: "", studentId: "", date: TODAY, complaint: "", treatment: "",
+  id: "", studentId: "", date: todayJakarta(), complaint: "", treatment: "",
   medicine: "", officer: "Siti Aminah, S.Kep.", status: "Dirawat", note: "",
 });
 const blankMedicine = (): Medicine => ({ id: "", name: "", unit: "Tablet", stock: 0, minStock: 10 });
-const blankMeasurement = (): HealthMeasurement => ({ id: "", studentId: "", date: TODAY, height: 155, weight: 48, note: "" });
-const blankMenstrual = (): MenstrualRecord => ({ id: "", studentId: "", date: TODAY, duration: 5, cycle: "Teratur", complaint: "", note: "" });
+const blankMeasurement = (): HealthMeasurement => ({ id: "", studentId: "", date: todayJakarta(), height: 155, weight: 48, note: "" });
+const blankMenstrual = (): MenstrualRecord => ({ id: "", studentId: "", date: todayJakarta(), duration: 5, cycle: "Teratur", complaint: "", note: "" });
 const blankLunch = (): HealthyLunch => ({
-  id: "", studentId: "", date: TODAY, menu: "", carbohydrate: true, protein: true,
+  id: "", studentId: "", date: todayJakarta(), menu: "", carbohydrate: true, protein: true,
   vegetable: true, fruit: false, drink: "Air", note: "",
 });
 const officers = ["Siti Aminah, S.Kep.", "Rina Astuti, A.Md.Kep.", "Andi Prasetyo"];
@@ -29,6 +29,7 @@ type TabKey = "kunjungan" | "tumbuh" | "menstruasi" | "bekal" | "obat";
 
 export default function Health() {
   const { data, save, remove, notify } = useStore();
+  const TODAY = useToday();
   const [view, setView] = useState<TabKey>("kunjungan");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | HealthVisit["status"]>("all");

@@ -8,7 +8,7 @@ import { auth } from "../firebase";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
-import { examOpen } from "../lib/examTime";
+import { examOpen, examRemainingSeconds } from "../lib/examTime";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
 import type { AppData, Exam, ExamQuestion, ExamResult, Student, UserAccount } from "../types";
@@ -430,12 +430,18 @@ function StudentPortal({
   const [remaining, setRemaining] = useState(0);
   const [last, setLast] = useState<{ title: string; score: number; passed: boolean; showScore: boolean } | null>(null);
   const resumedRef = useRef(false);
+  const startedAtRef = useRef<string | null>(null);
   const [error, setError] = useState("");
   const finishingRef = useRef(false);
 
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => setRemaining((s) => Math.max(0, s - 1)), 1000);
+    const tick = () => {
+      if (!startedAtRef.current) return;
+      setRemaining(examRemainingSeconds(active, startedAtRef.current));
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [active]);
 
@@ -464,9 +470,9 @@ function StudentPortal({
     finishingRef.current = false;
     setActive(exam);
     setAnswers(inProgress.answers ?? {});
-    const started = inProgress.startedAt ? new Date(inProgress.startedAt).getTime() : Date.now();
-    const elapsed = Math.max(0, (Date.now() - started) / 1000);
-    setRemaining(Math.max(0, exam.duration * 60 - Math.floor(elapsed)));
+    const startedAt = inProgress.startedAt ?? new Date().toISOString();
+    startedAtRef.current = startedAt;
+    setRemaining(examRemainingSeconds(exam, startedAt));
     setTokenFor(null);
     setLast(null);
     setError("");
@@ -493,9 +499,8 @@ function StudentPortal({
     sessionStorage.setItem(ACTIVE_EXAM_KEY, exam.id);
     setActive(exam);
     setAnswers(existing?.answers ?? {});
-    const elapsed = existing?.startedAt ? (Date.now() - new Date(existing.startedAt).getTime()) / 1000 : 0;
-    setRemaining(Math.max(0, exam.duration * 60 - Math.floor(elapsed || 0)));
-    if (!existing?.startedAt) setRemaining(exam.duration * 60);
+    startedAtRef.current = startedAt;
+    setRemaining(examRemainingSeconds(exam, startedAt));
     setTokenFor(null);
     setLast(null);
     setError("");
@@ -591,6 +596,7 @@ function StudentPortal({
     };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
     sessionStorage.removeItem(ACTIVE_EXAM_KEY);
+    startedAtRef.current = null;
     setLast({ title: active.title, score, passed: score >= (active.kkm ?? 75), showScore: active.showResult !== false });
     setActive(null);
     finishingRef.current = false;

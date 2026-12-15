@@ -5,9 +5,9 @@ import {
 import { useStore, uid } from "../store";
 import { PageHeader, Card, Badge, Button, Modal, Field, EmptyState } from "../components/ui";
 import { longDate } from "../lib/format";
+import { todayJakarta, useToday } from "../lib/useToday";
 import type { CalendarEvent } from "../types";
 
-const TODAY = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 const categories: CalendarEvent["category"][] = ["Akademik", "Ujian", "Libur", "Kegiatan", "Rapat"];
 
 const categoryTone: Record<CalendarEvent["category"], "blue" | "red" | "amber" | "green" | "violet"> = {
@@ -29,8 +29,8 @@ const categoryDot: Record<CalendarEvent["category"], string> = {
 const blank = (): CalendarEvent => ({
   id: "",
   title: "",
-  start: TODAY,
-  end: TODAY,
+  start: todayJakarta(),
+  end: todayJakarta(),
   category: "Kegiatan",
   description: "",
   location: "",
@@ -53,6 +53,7 @@ const daysBetween = (from: string, to: string) =>
 
 export default function AcademicCalendar() {
   const { data, save, remove, notify } = useStore();
+  const TODAY = useToday();
   const [month, setMonth] = useState(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }).slice(0, 7));
   const [selected, setSelected] = useState(TODAY);
   const [adding, setAdding] = useState(false);
@@ -76,7 +77,7 @@ export default function AcademicCalendar() {
       [...data.calendarEvents]
         .filter((e) => e.category === "Ujian" && e.end >= TODAY)
         .sort((a, b) => a.start.localeCompare(b.start))[0],
-    [data.calendarEvents],
+    [data.calendarEvents, TODAY],
   );
   const examDays = nextExam ? daysBetween(TODAY, nextExam.start) : 0;
 
