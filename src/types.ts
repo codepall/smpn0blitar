@@ -309,6 +309,9 @@ export interface ExamResult {
   blocked?: boolean;
   /** Jejak aktivitas keluar-masuk selama ujian. */
   activityLog?: { type: string; at: string }[];
+  /** Penanda perangkat untuk sesi login tunggal (record internal, bukan hasil ujian). */
+  deviceId?: string;
+  deviceAt?: string;
 }
 
 export interface ReportWeights {

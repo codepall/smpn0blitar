@@ -185,10 +185,26 @@ export default function Portal() {
       return;
     }
     const deviceId = getDeviceId();
-    if (found.activeDeviceId !== deviceId) {
-      // Login baru mengambil alih sesi; perangkat lama otomatis dikeluarkan oleh efek pemantau di bawah.
-      const claimed = { ...found, activeDeviceId: deviceId, activeDeviceAt: new Date().toISOString() };
-      persist({ ...dataRef.current, users: dataRef.current.users.map((u) => (u.id === found.id ? claimed : u)) });
+    const sessionId = `session-${found.id}`;
+    const session = dataRef.current.examResults.find((r) => r.id === sessionId);
+    if (!session || session.deviceId !== deviceId) {
+      // Login baru mengambil alih sesi; perangkat lama otomatis dikeluarkan oleh efek pemantau di StudentPortal.
+      // Disimpan di examResults karena aturan Firestore mengizinkan siswa menulis bagian itu.
+      const claim: ExamResult = {
+        id: sessionId,
+        examId: "__device_session__",
+        studentId: found.studentId ?? found.id,
+        score: 0,
+        status: "Selesai",
+        submittedAt: null,
+        answers: {},
+        deviceId,
+        deviceAt: new Date().toISOString(),
+      };
+      persist({
+        ...dataRef.current,
+        examResults: [...dataRef.current.examResults.filter((r) => r.id !== sessionId), claim],
+      });
     }
     setUser(found);
     sessionStorage.setItem(SESSION_KEY, found.id);
@@ -228,12 +244,11 @@ export default function Portal() {
     void (async () => {
       if (!(await confirmDialog({ title: "Keluar dari portal E-Ujian?", confirmLabel: "Keluar", tone: "danger" }))) return;
       const deviceId = getDeviceId();
-      persist({
-        ...dataRef.current,
-        users: dataRef.current.users.map((u) =>
-          u.id === user?.id && u.activeDeviceId === deviceId ? { ...u, activeDeviceId: undefined, activeDeviceAt: undefined } : u,
-        ),
-      });
+      const sessionId = `session-${user?.id}`;
+      const session = dataRef.current.examResults.find((r) => r.id === sessionId);
+      if (session?.deviceId === deviceId) {
+        persist({ ...dataRef.current, examResults: dataRef.current.examResults.filter((r) => r.id !== sessionId) });
+      }
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(ROLE_KEY);
       sessionStorage.removeItem(ACTIVE_EXAM_KEY);
@@ -515,16 +530,17 @@ function StudentPortal({
   const [profileDone, setProfileDone] = useState("");
 
   // Perangkat lain yang mengambil alih akun langsung dikeluarkan dari sesi ini.
+  const loginSession = data.examResults.find((r) => r.id === `session-${user.id}`);
   useEffect(() => {
     const deviceId = getDeviceId();
-    if (user.activeDeviceId && user.activeDeviceId !== deviceId) {
+    if (loginSession?.deviceId && loginSession.deviceId !== deviceId) {
       setLoginError("Akun ini baru saja masuk di perangkat lain. Sesi di perangkat ini ditutup.");
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(ROLE_KEY);
       sessionStorage.removeItem(ACTIVE_EXAM_KEY);
       signOut(auth).catch(() => {});
     }
-  }, [user.activeDeviceId, setLoginError]);
+  }, [loginSession?.deviceId, setLoginError]);
 
   const submitPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -911,7 +927,7 @@ function StudentPortal({
         <form onSubmit={submitPassword} className="space-y-3">
           <div className="rounded-lg border border-[#E2E5EE] bg-[#F7F8FC] px-3 py-2 text-xs text-[#4A5163]">
             <p>NISN / Username: <b>{user.username || "—"}</b></p>
-            <p className="mt-1">Perangkat aktif: <b>{user.activeDeviceId === getDeviceId() ? "Perangkat ini" : "Perangkat lain"}</b></p>
+            <p className="mt-1">Perangkat aktif: <b>{loginSession?.deviceId === getDeviceId() ? "Perangkat ini" : "Perangkat lain"}</b></p>
           </div>
           <p className="text-sm font-bold text-[#171A2B]">Update Password</p>
           <input
