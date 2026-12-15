@@ -453,10 +453,14 @@ function StudentPortal({
   );
   const [tokenInput, setTokenInput] = useState("");
   const [enteredExamIds, setEnteredExamIds] = useState<string[]>([]);
+  const finishedExamIds = useMemo(
+    () => new Set(results.filter((r) => r.status === "Selesai").map((r) => r.examId)),
+    [results],
+  );
   const listedExamIds = useMemo(
     () => Array.from(new Set([...enteredExamIds, ...results.filter((r) => r.status === "Mengerjakan").map((r) => r.examId)]))
-      .filter((id) => visibleExamIds.has(id)),
-    [enteredExamIds, results, visibleExamIds],
+      .filter((id) => visibleExamIds.has(id) && !finishedExamIds.has(id)),
+    [enteredExamIds, results, visibleExamIds, finishedExamIds],
   );
   const [tokenFor, setTokenFor] = useState<Exam | null>(null);
   const [token, setToken] = useState("");
@@ -584,6 +588,8 @@ function StudentPortal({
   };
 
   const startFromList = (exam: Exam) => {
+    const done = results.find((r) => r.examId === exam.id && r.status === "Selesai");
+    if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75), showScore: exam.showResult !== false });
     void confirmDialog({ title: `Masuk ujian ${exam.title}?`, confirmLabel: "Mulai Mengerjakan" }).then((ok) => {
       if (ok) startExam(exam);
     });
