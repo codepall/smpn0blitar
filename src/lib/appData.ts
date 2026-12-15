@@ -1,5 +1,5 @@
 import { doc, getDocFromServer, onSnapshot, updateDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { portalDb as db } from "../eujian/firebasePortal";
 import { seed } from "../data/seed";
 import { migrate } from "../store";
 import { mergeValue } from "./mergeWrite";

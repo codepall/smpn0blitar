@@ -4,11 +4,11 @@ import {
   Eye, EyeOff, FileText, GraduationCap, Headphones, Lock, LockKeyhole, ShieldCheck,
   Square, Timer, Trophy, UserRound, Users, UserX, Bell, Settings as GearIcon,
 } from "lucide-react";
-import { auth } from "../firebase";
+import { portalAuth as auth } from "./firebasePortal";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
-import { examOpen, examRemainingSeconds } from "../lib/examTime";
+import { examOpen, examRemainingSeconds, examStatusNow, jakartaNow } from "../lib/examTime";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
 import type { AppData, Exam, ExamQuestion, ExamResult, Student, UserAccount } from "../types";
@@ -72,6 +72,15 @@ export default function Portal() {
   const [showPassword, setShowPassword] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [, setClock] = useState(0);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  // Jangan biarkan pilihan akses lama membuat akun yang salah langsung keluar.
+  useEffect(() => {
+    const timer = setInterval(() => setClock((n) => n + 1), 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Data sekolah hanya dibaca setelah pengguna masuk lewat Firebase Auth.
   useEffect(() => {
@@ -91,6 +100,28 @@ export default function Portal() {
     const unsub = subscribeAppData((next) => setData(next));
     return () => unsub();
   }, [uid]);
+
+  // Status ujian mengikuti jam WIB dan disimpan otomatis oleh akun pengelola.
+  useEffect(() => {
+    if (!user || user.role === "Murid") return;
+    const sync = () => {
+      const now = jakartaNow();
+      const d = dataRef.current;
+      let changed = false;
+      const exams = d.exams.map((e) => {
+        if (e.archived) return e;
+        const status = examStatusNow(e, now);
+        if (status === e.status) return e;
+        changed = true;
+        return { ...e, status };
+      });
+      if (changed) persist({ ...d, exams });
+    };
+    sync();
+    const timer = setInterval(sync, 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   // Cocokkan akun Firebase dengan daftar pengguna sekolah.
   useEffect(() => {
@@ -413,15 +444,19 @@ function StudentPortal({
   const student: Student | undefined = data.students.find((s) => s.id === user.studentId) ??
     data.students.find((s) => s.name === user.name);
   const className = data.classes.find((c) => c.id === student?.classId)?.name ?? "—";
+  // Ujian yang diarsipkan diperlakukan seperti dihapus: tidak tampil di portal.
+  const visibleExams = useMemo(() => data.exams.filter((e) => !e.archived), [data.exams]);
+  const visibleExamIds = useMemo(() => new Set(visibleExams.map((e) => e.id)), [visibleExams]);
   const results = useMemo(
-    () => data.examResults.filter((r) => r.studentId === student?.id),
-    [data.examResults, student?.id],
+    () => data.examResults.filter((r) => r.studentId === student?.id && visibleExamIds.has(r.examId)),
+    [data.examResults, student?.id, visibleExamIds],
   );
   const [tokenInput, setTokenInput] = useState("");
   const [enteredExamIds, setEnteredExamIds] = useState<string[]>([]);
   const listedExamIds = useMemo(
-    () => Array.from(new Set([...enteredExamIds, ...results.filter((r) => r.status === "Mengerjakan").map((r) => r.examId)])),
-    [enteredExamIds, results],
+    () => Array.from(new Set([...enteredExamIds, ...results.filter((r) => r.status === "Mengerjakan").map((r) => r.examId)]))
+      .filter((id) => visibleExamIds.has(id)),
+    [enteredExamIds, results, visibleExamIds],
   );
   const [tokenFor, setTokenFor] = useState<Exam | null>(null);
   const [token, setToken] = useState("");
@@ -450,6 +485,16 @@ function StudentPortal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, active]);
 
+  // Ujian yang diarsipkan atau dihapus saat dikerjakan langsung ditutup.
+  useEffect(() => {
+    if (!active) return;
+    const exam = data.exams.find((e) => e.id === active.id);
+    if (exam && !exam.archived) return;
+    setActive(null);
+    startedAtRef.current = null;
+    sessionStorage.removeItem(ACTIVE_EXAM_KEY);
+  }, [data.exams, active]);
+
   const questions = active ? data.examQuestions.filter((q) => q.examId === active.id) : [];
 
   // Jika sesi ujian masih berjalan (mis. setelah refresh atau login ulang),
@@ -458,10 +503,10 @@ function StudentPortal({
     if (active) return;
     if (!student) return;
     const inProgress = data.examResults.find(
-      (r) => r.studentId === student.id && r.status === "Mengerjakan",
+      (r) => r.studentId === student.id && r.status === "Mengerjakan" && visibleExamIds.has(r.examId),
     );
     if (!inProgress) return;
-    const exam = data.exams.find((e) => e.id === inProgress.examId);
+    const exam = visibleExams.find((e) => e.id === inProgress.examId);
     if (!exam) return;
     if (!data.examQuestions.some((q) => q.examId === exam.id)) return;
     // Hanya pulihkan otomatis setelah refresh; setelah login ulang (marker hilang)
@@ -524,7 +569,7 @@ function StudentPortal({
 
   const enterByToken = () => {
     setError("");
-    const found = data.exams.find((e) => e.token === tokenInput.trim().toUpperCase());
+    const found = visibleExams.find((e) => e.token === tokenInput.trim().toUpperCase());
     if (!found) return setError("Token ujian tidak ditemukan.");
     const done = results.find((r) => r.examId === found.id && r.status === "Selesai");
     if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75), showScore: found.showResult !== false });
@@ -670,7 +715,7 @@ function StudentPortal({
               <h2 className="mb-2 mt-8 text-sm font-bold">Daftar ujian</h2>
               <div className="space-y-3">
                 {listedExamIds.map((id) => {
-                  const exam = data.exams.find((e) => e.id === id);
+                  const exam = visibleExams.find((e) => e.id === id);
                   if (!exam) return null;
                   return (
                     <div key={id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E5EE] bg-white p-4">
@@ -704,10 +749,10 @@ function StudentPortal({
               <tbody>
                 {results.filter((r) => r.status === "Selesai").map((r) => (
                   <tr key={r.id} className="border-b border-[#F1F3F8] last:border-0">
-                    <td className="px-4 py-3">{data.exams.find((e) => e.id === r.examId)?.title ?? "—"}</td>
+                    <td className="px-4 py-3">{visibleExams.find((e) => e.id === r.examId)?.title ?? "—"}</td>
                     <td className="px-4 py-3 text-xs text-[#6B7280]">{r.submittedAt ?? "—"}</td>
                     <td className="px-4 py-3 text-right font-semibold">
-                      {data.exams.find((e) => e.id === r.examId)?.showResult === false ? "--" : r.score}
+                      {visibleExams.find((e) => e.id === r.examId)?.showResult === false ? "--" : r.score}
                     </td>
                   </tr>
                 ))}

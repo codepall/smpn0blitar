@@ -9,7 +9,7 @@ import { PageHeader, Card, Badge, Button, Modal, SearchInput, SearchSelect, Fiel
 import * as XLSX from "xlsx";
 import { longDate } from "../lib/format";
 import { dayOfDate, goHomeTime } from "../lib/bell";
-import { jakartaNow } from "../lib/examTime";
+import { examStatusBySchedule, jakartaNow } from "../lib/examTime";
 import InsertBar from "../components/InsertBar";
 import { RichText } from "../components/RichText";
 import QuestionBank from "./QuestionBank";
@@ -91,7 +91,7 @@ const shuffledOrder = (questionId: string, studentId: string, examId: string, n:
 
 export default function Exams() {
   const { data, save, remove, replace, notify } = useStore();
-  const [view, setView] = useState<"ujian" | "hasil" | "bank">("ujian");
+  const [view, setView] = useState<"ujian" | "hasil" | "bank" | "arsip">("ujian");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | Exam["status"]>("all");
   const [editing, setEditing] = useState<Exam | null>(null);
@@ -125,21 +125,25 @@ export default function Exams() {
     });
   };
 
+  // Ujian diarsipkan tidak tampil di daftar, hasil, maupun portal siswa.
+  const visibleExams = useMemo(() => data.exams.filter((e) => !e.archived), [data.exams]);
+  const archivedExams = useMemo(() => data.exams.filter((e) => e.archived), [data.exams]);
+
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return data.exams.filter((e) => {
+    return visibleExams.filter((e) => {
       const okQ = !t || e.title.toLowerCase().includes(t) || e.subject.toLowerCase().includes(t) || (className.get(e.classId ?? "") ?? "").toLowerCase().includes(t);
       const okS = status === "all" || e.status === status;
       return okQ && okS;
     });
-  }, [data.exams, q, status, className]);
+  }, [visibleExams, q, status, className]);
 
-  const live = data.exams.filter((e) => e.status === "Berlangsung").length;
-  const scheduled = data.exams.filter((e) => e.status === "Terjadwal").length;
+  const live = visibleExams.filter((e) => e.status === "Berlangsung").length;
+  const scheduled = visibleExams.filter((e) => e.status === "Terjadwal").length;
   const totalQuestions = data.examQuestions.length;
-  const done = data.exams.filter((e) => e.status === "Selesai").length;
+  const done = visibleExams.filter((e) => e.status === "Selesai").length;
 
-  const selected = data.exams.find((e) => e.id === selectedId) ?? null;
+  const selected = visibleExams.find((e) => e.id === selectedId) ?? null;
   const results = useMemo(
     () =>
       data.examResults
@@ -221,12 +225,21 @@ export default function Exams() {
     if (editing.duration < 10) return notify("Durasi minimal 10 menit.", "error");
     const end = editing.end?.trim() || defaultExamEnd(editing.date);
     const title = editing.title.trim() || `${editing.type} ${editing.subject}`;
-    // Jadwal yang dimajukan ke waktu yang belum tiba kembali menjadi Terjadwal.
     const now = jakartaNow();
     const startsLater = Boolean(editing.date && editing.start) && `${editing.date} ${editing.start}` > `${now.date} ${now.time}`;
-    const status = startsLater && editing.status === "Berlangsung" ? "Terjadwal" : editing.status;
     const id = editing.id || uid("ex");
     const previous = editing.id ? data.exams.find((x) => x.id === editing.id) : null;
+    // Jadwal yang diubah (mis. ujian lama dijadwalkan ulang ke hari ini) membuat
+    // status mengikuti waktu baru, tidak tertahan di status lama.
+    const scheduleChanged = Boolean(previous) && (
+      previous!.date !== editing.date ||
+      previous!.start !== editing.start ||
+      (previous!.end ?? "") !== end ||
+      previous!.duration !== editing.duration
+    );
+    let status: Exam["status"] = startsLater && editing.status === "Berlangsung" ? "Terjadwal" : editing.status;
+    if (editing.status === "Draft") status = "Draft";
+    else if (scheduleChanged) status = examStatusBySchedule({ ...editing, end }, now);
     const selectedPackage = data.questionPackages.find((p) => p.id === editing.packageId);
     const packageQuestions = selectedPackage
       ? data.bankQuestions.filter((q) => q.packageId === selectedPackage.id)
@@ -588,7 +601,7 @@ export default function Exams() {
 
       <Card className="p-4 md:p-5 mb-5">
         <div className="flex flex-col lg:flex-row gap-3">
-          <Tabs value={view} onChange={setView} tabs={[{ key: "ujian", label: "Daftar Ujian", count: data.exams.length }, { key: "hasil", label: "Hasil & Nilai" }, { key: "bank", label: "Bank Soal" }]} />
+          <Tabs value={view} onChange={setView} tabs={[{ key: "ujian", label: "Daftar Ujian", count: visibleExams.length }, { key: "hasil", label: "Hasil & Nilai" }, { key: "bank", label: "Bank Soal" }, { key: "arsip", label: "Arsip", count: archivedExams.length }]} />
           {view === "ujian" ? (
             <>
               <SearchInput value={q} onChange={setQ} placeholder="Cari ujian, mapel, kelas…" className="w-full lg:w-72 lg:ml-auto" />
@@ -600,21 +613,49 @@ export default function Exams() {
                 <option value="Selesai">Selesai</option>
               </select>
             </>
-          ) : (
+          ) : view === "hasil" ? (
             <>
               <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="input lg:w-96 lg:ml-auto">
-                {data.exams.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                {visibleExams.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
               </select>
               {selected && (
                 <Button variant="outline" onClick={() => syncToReport(selected)}><Send size={15} /> Kirim ke E-Rapor</Button>
               )}
             </>
-          )}
+          ) : null}
         </div>
       </Card>
 
       {view === "bank" ? (
         <QuestionBank />
+      ) : view === "arsip" ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {archivedExams.map((e) => (
+            <Card key={e.id} className="p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <Badge tone="slate">Diarsipkan</Badge>
+                  <h3 className="font-display text-lg text-slate-50 mt-2.5 leading-snug">{e.title}</h3>
+                  <p className="text-xs text-slate-400 mt-1">{e.subject} · {longDate(e.date)} · {e.start}–{e.end || defaultExamEnd(e.date)}</p>
+                  <p className="text-xs text-slate-500 mt-1">{questionsOf(e.id).length} soal · {data.examResults.filter((r) => r.examId === e.id).length} hasil · token {e.token}</p>
+                </div>
+                <button
+                  onClick={async () => {
+                    if (!(await confirmDialog({ title: `Pulihkan ujian "${e.title}"?`, message: "Ujian, soal, dan nilainya akan tampil kembali.", confirmLabel: "Pulihkan" }))) return;
+                    save("exams", { ...e, archived: false });
+                    notify("Ujian dipulihkan.");
+                  }}
+                  className="shrink-0 rounded-lg border border-emerald-500/30 text-emerald-300 px-3 py-1.5 text-xs font-semibold hover:bg-emerald-500/10"
+                >
+                  Pulihkan
+                </button>
+              </div>
+            </Card>
+          ))}
+          {archivedExams.length === 0 && (
+            <Card className="lg:col-span-2"><EmptyState title="Belum ada ujian diarsipkan" description="Arsipkan ujian dari daftar ujian. Ujian yang diarsipkan bisa dipulihkan." /></Card>
+          )}
+        </div>
       ) : view === "ujian" ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {filtered.map((e) => {
@@ -678,6 +719,11 @@ export default function Exams() {
                       <PlayCircle size={12} /> Kerjakan
                     </button>
                     <button onClick={() => setEditing(e)} className="text-[11px] rounded-lg border border-white/10 text-slate-300 px-2.5 py-1.5 hover:bg-white/[0.05]">Ubah</button>
+                    <button onClick={async () => {
+                      if (!(await confirmDialog({ title: `Arsipkan ujian "${e.title}"?`, message: "Ujian disembunyikan seperti dihapus. Soal dan nilai tetap tersimpan dan bisa dipulihkan.", confirmLabel: "Arsipkan" }))) return;
+                      save("exams", { ...e, archived: true });
+                      notify("Ujian diarsipkan. Pulihkan dari tab Arsip.");
+                    }} className="text-[11px] rounded-lg border border-amber-500/30 text-amber-300 px-2.5 py-1.5 hover:bg-amber-500/10">Arsipkan</button>
                     <button onClick={async () => {
                       if (!(await confirmDialog({ title: `Hapus ujian "${e.title}"?`, message: "Soal dan nilai terkait ikut terhapus.", tone: "danger", confirmLabel: "Hapus" }))) return;
                       questionsOf(e.id).forEach((q) => remove("examQuestions", q.id));

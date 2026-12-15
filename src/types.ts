@@ -232,6 +232,8 @@ export interface Exam {
   showResult?: boolean;
   /** Paket bank soal yang dipakai ujian ini. */
   packageId?: string;
+  /** Ujian diarsipkan: disembunyikan seperti dihapus, tetapi bisa dipulihkan. */
+  archived?: boolean;
 }
 
 export type QuestionType = "Pilihan Ganda" | "PG Kompleks" | "Benar/Salah" | "Isian Singkat" | "Uraian";

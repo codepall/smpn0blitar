@@ -253,6 +253,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setData((d) => {
         let changed = false;
         const exams = d.exams.map((e) => {
+          if (e.archived) return e;
           const status = examStatusNow(e, now);
           if (status === e.status) return e;
           changed = true;

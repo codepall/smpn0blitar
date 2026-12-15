@@ -11,7 +11,7 @@ import type {
 } from "../types";
 import { confirmDialog } from "../lib/dialog";
 import { longDate } from "../lib/format";
-import { examStatusNow } from "../lib/examTime";
+import { examStatusBySchedule, examStatusNow } from "../lib/examTime";
 import { downloadQuestionTemplate, parseQuestionExcel } from "../lib/questionTemplate";
 import { importStudentWorkbook } from "../lib/studentImport";
 import { Card, Dialog, IconBox } from "./kit";
@@ -267,14 +267,14 @@ function AdminDashboard({ data, go }: { data: AppData; go: (p: Page) => void }) 
           <button onClick={() => go("jadwal")} className="inline-flex items-center gap-1 text-xs font-semibold text-[#5B60D6]">Lihat semua <ArrowRight size={13} /></button>
         </div>
         <div className="mt-3 space-y-2">
-          {data.exams.slice(0, 3).map((e) => (
+          {data.exams.filter((e) => !e.archived).slice(0, 3).map((e) => (
             <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#EEF0F6] px-3 py-2 text-xs">
               <span className="font-semibold">{e.title}</span>
               <span className="text-[#878D9E]">{longDate(e.date)} · {e.start}</span>
               <span className="ml-auto rounded-full bg-[#EFF0FD] px-2 py-0.5 font-medium text-[#5B60D6]">{examStatusNow(e)}</span>
             </div>
           ))}
-          {data.exams.length === 0 && <p className="text-xs text-[#6B7280]">Belum ada ujian. Buat dari aplikasi pengelola.</p>}
+          {data.exams.filter((e) => !e.archived).length === 0 && <p className="text-xs text-[#6B7280]">Belum ada ujian. Buat dari aplikasi pengelola.</p>}
         </div>
       </Card>
     </div>
@@ -664,7 +664,7 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
 
   const subjects = useMemo(() => {
     const counts = new Map<string, number>();
-    data.exams.forEach((e) => counts.set(e.subject, (counts.get(e.subject) ?? 0) + 1));
+    data.exams.filter((e) => !e.archived).forEach((e) => counts.set(e.subject, (counts.get(e.subject) ?? 0) + 1));
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [data.exams]);
 
@@ -715,7 +715,8 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
     );
   }
 
-  const rooms = data.exams.filter((e) => e.subject === subject);
+  const rooms = data.exams.filter((e) => e.subject === subject && !e.archived);
+  const archivedRooms = data.exams.filter((e) => e.subject === subject && e.archived);
   return (
     <div>
       <button onClick={() => setSubject(null)} className="mb-1 text-[11px] text-[#878D9E] hover:text-[#5B60D6]">← Ruang Ujian Berdasarkan Mapel</button>
@@ -760,10 +761,10 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-center gap-1">
                         <button onClick={() => setEditing(e)} className="rounded-md border border-[#E2E5EE] px-2 py-1 text-[10px]">Ubah</button>
-                        <button
+                                                 <button
                           onClick={async () => {
-                            if (!(await confirmDialog({ title: "Arsipkan ujian ini?", message: `"${e.title}" akan ditandai Selesai.`, confirmLabel: "Arsipkan" }))) return;
-                            persist({ ...data, exams: data.exams.map((x) => (x.id === e.id ? { ...x, status: "Selesai" } : x)) });
+                            if (!(await confirmDialog({ title: "Arsipkan ujian ini?", message: `"${e.title}" akan disembunyikan seperti dihapus. Soal dan nilai tetap tersimpan dan bisa dipulihkan.`, confirmLabel: "Arsipkan", tone: "danger" }))) return;
+                            persist({ ...data, exams: data.exams.map((x) => (x.id === e.id ? { ...x, archived: true } : x)) });
                           }}
                           className="rounded-md border border-[#E2E5EE] px-2 py-1 text-[10px]"
                         >
@@ -780,6 +781,30 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
           </table>
         </div>
       </Card>
+
+      {archivedRooms.length > 0 && (
+        <Card className="mt-4 p-4">
+          <p className="text-sm font-bold">Ujian diarsipkan</p>
+          <p className="mt-1 text-[11px] text-[#6B7280]">Ujian berikut disembunyikan seperti dihapus. Pulihkan untuk menampilkannya kembali beserta soal dan nilainya.</p>
+          <div className="mt-3 space-y-2">
+            {archivedRooms.map((e) => (
+              <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#EEF0F6] px-3 py-2 text-xs">
+                <span className="font-semibold">{e.title}</span>
+                <span className="text-[#6B7280]">{longDate(e.date)} · {e.start}–{e.end ?? "selesai"} · {e.token}</span>
+                <button
+                  onClick={async () => {
+                    if (!(await confirmDialog({ title: `Pulihkan ujian "${e.title}"?`, message: "Ujian, soal, dan nilainya akan tampil kembali.", confirmLabel: "Pulihkan" }))) return;
+                    persist({ ...data, exams: data.exams.map((x) => (x.id === e.id ? { ...x, archived: false } : x)) });
+                  }}
+                  className="ml-auto rounded-md bg-[#5B60D6] px-2.5 py-1 text-[10px] font-semibold text-white"
+                >
+                  Pulihkan
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Dialog open={!!detail} onClose={() => setDetail(null)} title={detail?.title ?? "Detail Ujian"} subtitle={detail ? `${detail.subject} · ${longDate(detail.date)}` : undefined}>
         {detail && (
@@ -815,7 +840,18 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
               <button onClick={() => setEditing(null)} className="rounded-lg border border-[#E2E5EE] px-3.5 py-2 text-sm text-[#4A5163]">Cancel</button>
               <button
                 onClick={() => {
-                  persist({ ...data, exams: data.exams.map((x) => (x.id === editing.id ? editing : x)) });
+                  const prev = data.exams.find((x) => x.id === editing.id);
+                  const nextExam = { ...editing };
+                  const scheduleChanged = Boolean(prev) && (
+                    prev!.date !== nextExam.date ||
+                    prev!.start !== nextExam.start ||
+                    (prev!.end ?? "") !== (nextExam.end ?? "") ||
+                    prev!.duration !== nextExam.duration
+                  );
+                  if (prev && scheduleChanged && nextExam.status !== "Draft") {
+                    nextExam.status = examStatusBySchedule(nextExam);
+                  }
+                  persist({ ...data, exams: data.exams.map((x) => (x.id === editing.id ? nextExam : x)) });
                   setEditing(null);
                 }}
                 className="rounded-lg bg-[#5B60D6] px-4 py-2 text-sm font-semibold text-white"
@@ -838,7 +874,7 @@ function ExamSchedule({ data }: { data: AppData }) {
       <h1 className="text-lg font-bold">Jadwal Ujian</h1>
       <p className="text-xs text-[#6B7280]">Seluruh ujian yang tercatat di sekolah.</p>
       <div className="mt-4 space-y-2">
-        {data.exams.map((e) => (
+        {data.exams.filter((e) => !e.archived).map((e) => (
           <Card key={e.id} className="flex flex-wrap items-center gap-3 p-4 text-xs">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold">{e.title}</p>
@@ -848,7 +884,7 @@ function ExamSchedule({ data }: { data: AppData }) {
             <span className="font-mono text-[#6B7280]">{e.token}</span>
           </Card>
         ))}
-        {data.exams.length === 0 && <Card className="p-8 text-center text-xs text-[#6B7280]">Belum ada ujian.</Card>}
+        {data.exams.filter((e) => !e.archived).length === 0 && <Card className="p-8 text-center text-xs text-[#6B7280]">Belum ada ujian.</Card>}
       </div>
     </div>
   );
@@ -857,13 +893,13 @@ function ExamSchedule({ data }: { data: AppData }) {
 /* ------------------------------- Nilai siswa --------------------------- */
 
 function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData) => void; onBack: () => void }) {
-  const [examId, setExamId] = useState(data.exams[0]?.id ?? "");
+  const [examId, setExamId] = useState(data.exams.find((e) => !e.archived)?.id ?? "");
   const [classId, setClassId] = useState("all");
   const [detail, setDetail] = useState<Student | null>(null);
   const [essay, setEssay] = useState<Student | null>(null);
   const [view, setView] = useState<"nilai" | "absensi" | "aktivitas" | null>(null);
   const [analysis, setAnalysis] = useState(false);
-  const exam = data.exams.find((e) => e.id === examId);
+  const exam = data.exams.find((e) => e.id === examId && !e.archived);
 
   const students = useMemo(() => {
     const classes = exam ? (exam.classIds?.length ? exam.classIds : exam.classId ? [exam.classId] : []) : [];
@@ -915,7 +951,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
             {data.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select value={examId} onChange={(e) => setExamId(e.target.value)} className="max-w-[240px] rounded-lg border border-[#E2E5EE] bg-white px-2.5 py-1.5 text-xs">
-            {data.exams.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+            {data.exams.filter((e) => !e.archived).map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
           </select>
         </div>
       </div>

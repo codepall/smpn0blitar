@@ -27,13 +27,9 @@ function AdminGate() {
     // Jika tidak, data seed kosong bisa menimpa data sekolah yang sudah ada.
     if (!ready || !canSave) return;
     if (!authUser) return;
-    // Akun siswa tidak boleh menjadi pengguna halaman pengelola.
-    if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) {
-      signOut(auth).catch(() => {
-        /* ignore */
-      });
-      return;
-    }
+    // Akun siswa tidak boleh menjadi pengguna halaman pengelola. Jangan keluar
+    // otomatis agar sesi di tab lain tidak ikut terputus.
+    if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) return;
     const exists = data.users.some((u) => u.id === authUser.uid || u.email === authUser.email);
     if (!exists) {
       save("users", {
@@ -72,6 +68,30 @@ function AdminGate() {
 
   if (!authUser) {
     return <AdminLogin />;
+  }
+
+  if ((authUser.email ?? "").toLowerCase().endsWith("@murid.smpn0blitar.sch.id")) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-ink-950 px-6 text-center text-slate-300">
+        <div className="max-w-sm">
+          <p className="text-sm font-semibold text-slate-100">Akun siswa tidak boleh membuka halaman pengelola.</p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
+            Gunakan Portal E-Ujian untuk akun siswa. Sesi di tab lain tidak diubah.
+          </p>
+          <button
+            onClick={async () => {
+              if (!(await confirmDialog({ title: "Keluar dari akun siswa ini?", confirmLabel: "Keluar", tone: "danger" }))) return;
+              signOut(auth).catch(() => {
+                /* ignore */
+              });
+            }}
+            className="mt-4 rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-200 hover:bg-white/[0.05]"
+          >
+            Keluar
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (ready && !canSave) {

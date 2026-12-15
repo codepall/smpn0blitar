@@ -65,6 +65,18 @@ export const examStatusNow = (exam: Exam, now = jakartaNow()): ExamStatus => {
   return exam.status;
 };
 
+/**
+ * Status menurut jadwal saja, tanpa mempertahankan status tersimpan.
+ * Dipakai saat jadwal ujian diubah agar status langsung mengikuti waktu baru.
+ * Draft tetap Draft karena belum diterbitkan.
+ */
+export const examStatusBySchedule = (exam: Exam, now = jakartaNow()): ExamStatus => {
+  if (exam.status === "Draft") return "Draft";
+  if (examEndPassed(exam, now)) return "Selesai";
+  if (examStartPassed(exam, now)) return "Berlangsung";
+  return "Terjadwal";
+};
+
 /** Batas pengumpulan ujian dalam milidetik (WIB), atau null bila jadwal belum diisi. */
 export const examEndMs = (exam: Exam): number | null => {
   const key = endKey(exam);
