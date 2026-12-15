@@ -49,6 +49,7 @@ const blankExam = (): Exam => ({
   date: "", start: "07:30", end: "", duration: 90, questions: 30,
   status: "Terjadwal", token: genExamToken(), teacherId: "",
   kkm: 75, shuffle: true, showResult: false, shuffleChoices: false, packageId: "", stopLimitMinutes: 20,
+  repeat: false, examBrowserOnly: false, antiCheat: false, maxExits: 0, forbidCopy: true,
 });
 
 const blankQuestion = (examId: string): ExamQuestion => ({
@@ -254,8 +255,6 @@ export default function Exams() {
       ...editing,
       id,
       title,
-      classId: "",
-      classIds: [],
       teacherId: editing.teacherId || data.teachers[0]?.id || "",
       end,
       status,
@@ -275,6 +274,7 @@ export default function Exams() {
         answer: q.answer,
         points: q.points,
         explanation: q.explanation,
+        irtScore: q.irtScore,
       }));
       replace("examQuestions", [...data.examQuestions.filter((q) => q.examId !== id), ...copies]);
       notify(`${copies.length} soal dari paket "${selectedPackage!.name}" dimuat ke ujian.`);
@@ -894,6 +894,7 @@ export default function Exams() {
                       packageId: e.target.value,
                       subject: pkg?.subject ?? editing.subject,
                       level: pkg?.level ?? editing.level,
+                      duration: pkg?.duration ? pkg.duration : editing.duration,
                     });
                   }}
                 >
@@ -911,6 +912,26 @@ export default function Exams() {
                   <option value="Kelas 8">Kelas 8</option>
                   <option value="Kelas 9">Kelas 9</option>
                 </select>
+              </Field>
+              <Field label="Kelas peserta (kosongkan untuk semua kelas)">
+                <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto rounded-xl border border-white/10 p-2">
+                  {data.classes.map((c) => {
+                    const on = (editing.classIds ?? []).includes(c.id);
+                    return (
+                      <label key={c.id} className="inline-flex items-center gap-1.5 text-[11px] text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={(e) => {
+                            const next = e.target.checked ? [...(editing.classIds ?? []), c.id] : (editing.classIds ?? []).filter((id) => id !== c.id);
+                            setEditing({ ...editing, classIds: next, classId: next[0] ?? "" });
+                          }}
+                        />
+                        {c.name}
+                      </label>
+                    );
+                  })}
+                </div>
               </Field>
               <Field label="Jenis ujian">
                 <select className="input" value={editing.type} onChange={(e) => setEditing({ ...editing, type: e.target.value as Exam["type"] })}>
@@ -976,6 +997,32 @@ export default function Exams() {
               <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
                 <input type="checkbox" checked={editing.showResult ?? false} onChange={(e) => setEditing({ ...editing, showResult: e.target.checked })} />
                 Tampilkan nilai ke peserta
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                <input type="checkbox" checked={editing.repeat ?? false} onChange={(e) => setEditing({ ...editing, repeat: e.target.checked })} />
+                Ulangi Ujian (akses penuh 00.01–23.59)
+              </label>
+              {editing.repeat && (
+                <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                  Sampai tanggal
+                  <input type="date" className="input py-1" value={editing.repeatUntil ?? editing.date} onChange={(e) => setEditing({ ...editing, repeatUntil: e.target.value })} />
+                </label>
+              )}
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                <input type="checkbox" checked={editing.examBrowserOnly ?? false} onChange={(e) => setEditing({ ...editing, examBrowserOnly: e.target.checked })} />
+                Mode Exam Browser (tolak browser biasa)
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                <input type="checkbox" checked={editing.antiCheat ?? false} onChange={(e) => setEditing({ ...editing, antiCheat: e.target.checked })} />
+                Mode Anti-Curang
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                Batas keluar-masuk
+                <input type="number" min={0} className="input w-20 py-1" value={editing.maxExits ?? 0} onChange={(e) => setEditing({ ...editing, maxExits: Math.max(0, Number(e.target.value) || 0) })} />
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm text-slate-300">
+                <input type="checkbox" checked={editing.forbidCopy !== false} onChange={(e) => setEditing({ ...editing, forbidCopy: e.target.checked })} />
+                Proteksi anti copy-paste
               </label>
             </div>
 

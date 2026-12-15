@@ -29,8 +29,14 @@ export const examEndTime = (exam: Exam) => {
   return addMinutes(exam.start, exam.duration || 0);
 };
 
-const startKey = (exam: Exam) => (exam.date && exam.start ? `${exam.date} ${exam.start}` : "");
+const startKey = (exam: Exam) => {
+  if (!exam.date) return "";
+  // Ruang Ujian Berulang: akses penuh 00.01–23.59, jam spesifik tidak berlaku.
+  if (exam.repeat) return `${exam.date} 00:01`;
+  return exam.start ? `${exam.date} ${exam.start}` : "";
+};
 const endKey = (exam: Exam) => {
+  if (exam.repeat) return exam.date ? `${exam.repeatUntil || exam.date} 23:59` : "";
   const end = examEndTime(exam);
   if (!exam.date || !end) return "";
   // Ujian yang melewati tengah malam: batas jatuh pada hari berikutnya.
@@ -100,3 +106,31 @@ export const examRemainingSeconds = (exam: Exam, startedAt: string, nowMs = Date
 
 /** Ujian boleh dikerjakan, walau status di database masih Terjadwal. */
 export const examOpen = (exam: Exam, now = jakartaNow()) => examStatusNow(exam, now) === "Berlangsung";
+
+/** Kode/token ujian baru tampil pada tanggal pelaksanaan. */
+export const examTokenVisible = (exam: Exam, now = jakartaNow()) =>
+  Boolean(exam.date) && now.date >= exam.date && exam.status !== "Draft";
+
+/** Kelas/jenjang siswa cocok dengan peserta ujian (kosong berarti semua siswa). */
+export const examMatchesStudent = (
+  exam: Exam,
+  student: { classId?: string } | null | undefined,
+  classes: { id: string; name: string }[],
+) => {
+  if (!student) return false;
+  const ids = exam.classIds?.length ? exam.classIds : exam.classId ? [exam.classId] : [];
+  if (ids.length > 0 && !ids.includes(student.classId ?? "")) return false;
+  if (exam.level && exam.level !== "Semua") {
+    const cls = classes.find((c) => c.id === student.classId);
+    if (cls && !cls.name.includes(exam.level.replace("Kelas ", ""))) return false;
+  }
+  return true;
+};
+
+/** Aplikasi Exam Browser dikenali dari penanda di User-Agent atau mode aplikasi mandiri. */
+export const isExamBrowser = () => {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const standalone = typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)")?.matches;
+  return /ExamBrowser|SafeExamBrowser|SEB\//i.test(ua) || Boolean(standalone);
+};

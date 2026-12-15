@@ -12,6 +12,7 @@ import type {
 import { confirmDialog } from "../lib/dialog";
 import { longDate } from "../lib/format";
 import { examStatusBySchedule, examStatusNow } from "../lib/examTime";
+import { formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { downloadQuestionTemplate, parseQuestionExcel } from "../lib/questionTemplate";
 import { importStudentWorkbook } from "../lib/studentImport";
 import { Card, Dialog, IconBox } from "./kit";
@@ -391,12 +392,12 @@ function BankSoal({ data, persist, author }: { data: AppData; persist: (d: AppDa
                 e.target.value = "";
                 if (!file) return;
                 try {
-                  const items = await parseQuestionExcel(file, author);
-                  if (items.length === 0) return;
+                  const parsed = await parseQuestionExcel(file, author, pkg.scoringFormat ?? "Standar");
+                  if (parsed.questions.length === 0) return;
                   persist({
                     ...data,
                     bankQuestions: [
-                      ...items.map((q) => ({ ...q, id: newId("bq"), packageId: pkg.id, subject: pkg.subject, level: pkg.level })),
+                      ...parsed.questions.map((q) => ({ ...q, id: newId("bq"), packageId: pkg.id, subject: pkg.subject, level: pkg.level })),
                       ...data.bankQuestions,
                     ],
                   });
@@ -825,17 +826,49 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
             <label className="block text-xs font-medium text-[#4A5163]">Tanggal
               <input type="date" value={editing.date} onChange={(e) => setEditing({ ...editing, date: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-[#4A5163]">Mulai
-                <input type="time" value={editing.start} onChange={(e) => setEditing({ ...editing, start: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+            <label className="flex items-center gap-2 text-xs font-medium text-[#4A5163]">
+              <input type="checkbox" checked={Boolean(editing.repeat)} onChange={(e) => setEditing({ ...editing, repeat: e.target.checked })} />
+              Ulangi Ujian (Ruang Ujian Berulang) — akses penuh 00.01–23.59
+            </label>
+            {editing.repeat ? (
+              <label className="block text-xs font-medium text-[#4A5163]">Sampai tanggal
+                <input type="date" value={editing.repeatUntil ?? editing.date} onChange={(e) => setEditing({ ...editing, repeatUntil: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
               </label>
-              <label className="block text-xs font-medium text-[#4A5163]">Batas
-                <input type="time" value={editing.end ?? ""} onChange={(e) => setEditing({ ...editing, end: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-[#4A5163]">Mulai
+                  <input type="time" value={editing.start} onChange={(e) => setEditing({ ...editing, start: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-medium text-[#4A5163]">Batas
+                  <input type="time" value={editing.end ?? ""} onChange={(e) => setEditing({ ...editing, end: e.target.value })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+                </label>
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-[#4A5163]">Durasi (menit)
+                <input type="number" min={1} value={editing.duration} onChange={(e) => setEditing({ ...editing, duration: Number(e.target.value) || 1 })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+              </label>
+              <label className="block text-xs font-medium text-[#4A5163]">Token
+                <input value={editing.token} onChange={(e) => setEditing({ ...editing, token: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
               </label>
             </div>
-            <label className="block text-xs font-medium text-[#4A5163]">Token
-              <input value={editing.token} onChange={(e) => setEditing({ ...editing, token: e.target.value.toUpperCase() })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+            <label className="flex items-center gap-2 text-xs font-medium text-[#4A5163]">
+              <input type="checkbox" checked={Boolean(editing.examBrowserOnly)} onChange={(e) => setEditing({ ...editing, examBrowserOnly: e.target.checked })} />
+              Mode Exam Browser (tolak browser biasa)
             </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-[#4A5163]">
+              <input type="checkbox" checked={Boolean(editing.antiCheat)} onChange={(e) => setEditing({ ...editing, antiCheat: e.target.checked })} />
+              Mode Anti-Curang (deteksi keluar-masuk layar)
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-medium text-[#4A5163]">Batas keluar-masuk
+                <input type="number" min={0} value={editing.maxExits ?? 0} onChange={(e) => setEditing({ ...editing, maxExits: Math.max(0, Number(e.target.value) || 0) })} className="mt-1 w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm" />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-[#4A5163]">
+                <input type="checkbox" checked={editing.forbidCopy !== false} onChange={(e) => setEditing({ ...editing, forbidCopy: e.target.checked })} />
+                Proteksi anti copy-paste
+              </label>
+            </div>
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setEditing(null)} className="rounded-lg border border-[#E2E5EE] px-3.5 py-2 text-sm text-[#4A5163]">Cancel</button>
               <button
@@ -846,6 +879,8 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
                     prev!.date !== nextExam.date ||
                     prev!.start !== nextExam.start ||
                     (prev!.end ?? "") !== (nextExam.end ?? "") ||
+                    prev!.repeat !== nextExam.repeat ||
+                    (prev!.repeatUntil ?? "") !== (nextExam.repeatUntil ?? "") ||
                     prev!.duration !== nextExam.duration
                   );
                   if (prev && scheduleChanged && nextExam.status !== "Draft") {
@@ -925,6 +960,65 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
   };
 
   const questions = exam ? data.examQuestions.filter((q) => q.examId === exam.id) : [];
+  const pkg = exam ? data.questionPackages.find((p) => p.id === exam.packageId) : undefined;
+  const scoreOf = (answers: Record<string, string> | undefined) =>
+    gradeAnswers(questions, answers ?? {}, { format: pkg?.scoringFormat ?? "Standar", weights: pkg?.weights }).score;
+
+  const stopResult = (resultId: string) => {
+    if (!exam) return;
+    persist({
+      ...data,
+      examResults: data.examResults.map((r) => (r.id === resultId ? {
+        ...r,
+        score: scoreOf(r.answers),
+        status: "Selesai" as const,
+        submittedAt: formatJakartaDateTime(),
+        blocked: false,
+      } : r)),
+    });
+  };
+
+  const stopOne = async (studentName: string, resultId: string) => {
+    if (!(await confirmDialog({ title: `Hentikan ujian ${studentName}?`, message: "Ujian langsung berakhir, status menjadi Sudah Mengerjakan, dan nilai langsung tersimpan.", confirmLabel: "Hentikan" }))) return;
+    stopResult(resultId);
+  };
+
+  const stopAll = async () => {
+    if (!exam) return;
+    const active = data.examResults.filter((r) => r.examId === exam.id && r.status === "Mengerjakan");
+    if (active.length === 0) return;
+    if (!(await confirmDialog({ title: "Hentikan ujian massal?", message: `${active.length} siswa yang masih mengerjakan akan langsung dihentikan dan dinilai.`, confirmLabel: "Hentikan Semua", tone: "danger" }))) return;
+    const ids = new Set(active.map((r) => r.id));
+    const now = formatJakartaDateTime();
+    persist({
+      ...data,
+      examResults: data.examResults.map((r) => (ids.has(r.id) ? {
+        ...r,
+        score: scoreOf(r.answers),
+        status: "Selesai" as const,
+        submittedAt: now,
+        blocked: false,
+      } : r)),
+    });
+  };
+
+  const addLimit = (resultId: string) => {
+    const max = exam?.maxExits ?? 0;
+    persist({
+      ...data,
+      examResults: data.examResults.map((r) => {
+        if (r.id !== resultId) return r;
+        const extraLimit = (r.extraLimit ?? 0) + 1;
+        const blocked = max > 0 && (r.exitCount ?? 0) > max + extraLimit;
+        return { ...r, extraLimit, blocked };
+      }),
+    });
+  };
+
+  const resetOne = async (studentName: string, resultId: string) => {
+    if (!(await confirmDialog({ title: `Reset ujian ${studentName}?`, message: "Nilai lama dihapus dan siswa dapat masuk kembali memakai kode ujian yang sama selama jadwal aktif.", tone: "danger", confirmLabel: "Reset" }))) return;
+    persist({ ...data, examResults: data.examResults.filter((r) => r.id !== resultId) });
+  };
 
   return (
     <div>
@@ -938,6 +1032,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
           { label: "Absensi", icon: ClipboardCheck, action: () => setView("absensi") },
           { label: "Nilai", icon: Trophy, action: () => setView("nilai") },
           { label: "Aktivitas", icon: FileText, action: () => setView("aktivitas") },
+          { label: "Hentikan Massal", icon: CheckCircle2, action: stopAll },
           { label: "Kembali", icon: ArrowRight, action: onBack },
         ].map((b) => (
           <button key={b.label} onClick={b.action} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#4A5163] hover:border-[#B9BCF0]">
@@ -962,13 +1057,14 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5EE] px-2.5 py-1.5"><Search size={11} /> Search</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
+          <table className="w-full min-w-[820px] text-sm">
             <thead>
               <tr className="border-b border-[#EEF0F6] text-left text-[10px] uppercase tracking-[0.1em] text-[#878D9E]">
                 <th className="px-4 py-3 font-medium">No.</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Nama Lengkap</th>
-                <th className="px-4 py-3 text-center font-medium">Detail</th>
+                <th className="px-4 py-3 font-medium">Keluar/Masuk</th>
+                <th className="px-4 py-3 text-center font-medium">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -976,20 +1072,32 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
                 <tr key={r.student.id} className="border-b border-[#F1F3F8] last:border-0">
                   <td className="px-4 py-3 text-center text-[#6B7280]">{i + 1}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.result?.status === "Selesai" ? "bg-[#EAF7F0] text-[#0E9F6E]" : "bg-[#F1F3F8] text-[#6B7280]"}`}>
-                      {r.result?.status === "Selesai" ? "Sudah dikerjakan" : "Belum dikerjakan"}
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.result?.blocked ? "bg-[#FDECEF] text-[#BE123C]" : r.result?.status === "Selesai" ? "bg-[#EAF7F0] text-[#0E9F6E]" : "bg-[#F1F3F8] text-[#6B7280]"}`}>
+                      {r.result?.blocked ? "Terblokir" : r.result?.status === "Selesai" ? "Sudah dikerjakan" : r.result?.status === "Mengerjakan" ? "Sedang mengerjakan" : "Belum dikerjakan"}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-medium">{r.student.name}</td>
+                  <td className="px-4 py-3 text-xs text-[#6B7280]">
+                    {r.result?.exitCount ?? 0}{(exam?.maxExits ?? 0) > 0 ? ` / ${exam?.maxExits}${r.result?.extraLimit ? ` +${r.result.extraLimit} Limit` : ""}` : ""}
+                  </td>
                   <td className="px-4 py-3">
-                    <div className="flex justify-center gap-1">
+                    <div className="flex flex-wrap justify-center gap-1">
                       <button onClick={() => setDetail(r.student)} className="rounded-md border border-[#E2E5EE] px-2 py-1 text-[10px]">Lihat</button>
                       <button onClick={() => setEssay(r.student)} className="rounded-md border border-[#E2E5EE] px-2 py-1 text-[10px]">Penilaian Essai</button>
+                      {r.result && (
+                        <>
+                          <button onClick={() => addLimit(r.result!.id)} className="rounded-md border border-[#D9DBF4] px-2 py-1 text-[10px] font-semibold text-[#5B60D6]" title="Tambah kuota keluar-masuk">+Limit</button>
+                          {r.result.status === "Mengerjakan" && (
+                            <button onClick={() => void stopOne(r.student.name, r.result!.id)} className="rounded-md border border-[#F0DCBB] px-2 py-1 text-[10px] text-[#B45309]">Hentikan</button>
+                          )}
+                          <button onClick={() => void resetOne(r.student.name, r.result!.id)} className="rounded-md border border-[#F5C2C7] px-2 py-1 text-[10px] text-[#BE123C]">Reset</button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={4} className="px-4 py-8 text-center text-xs text-[#6B7280]">Tidak ada peserta.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-xs text-[#6B7280]">Tidak ada peserta.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1002,6 +1110,13 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
           return (
             <div className="space-y-2">
               <p className="text-xs text-[#6B7280]">Nilai total: <b>{result.score}</b> · dikirim {result.submittedAt ?? "—"}</p>
+              <p className="text-xs text-[#6B7280]">Keluar-masuk: <b>{result.exitCount ?? 0}</b>{result.blocked ? " · TERBLOKIR" : ""}{result.extraLimit ? ` · +${result.extraLimit} Limit` : ""}</p>
+              {(result.activityLog ?? []).length > 0 && (
+                <div className="rounded-lg border border-[#EEF0F6] p-2 text-[11px] text-[#6B7280]">
+                  <p className="font-semibold text-[#4A5163]">Aktivitas keluar-masuk</p>
+                  {(result.activityLog ?? []).slice(-10).map((a, i) => <p key={i}>{a.at} · {a.type}</p>)}
+                </div>
+              )}
               {questions.map((q, i) => {
                 const given = result.answers?.[q.id] ?? "";
                 const correct = q.type === "Uraian" ? null : given.trim() === q.answer.trim();
@@ -1076,7 +1191,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
             <div key={r.student.id} className="flex items-center gap-2 rounded-lg border border-[#EEF0F6] px-3 py-2">
               <span className="min-w-0 flex-1 truncate">{r.student.name}</span>
               <span className="text-[#6B7280]">
-                {view === "aktivitas" ? r.result?.submittedAt ?? "belum" : view === "nilai" ? `Nilai ${r.result?.score ?? "—"}` : r.result?.status === "Selesai" ? "Hadir" : "Belum"}
+                {view === "aktivitas" ? `${r.result?.submittedAt ?? "belum"} · keluar-masuk ${r.result?.exitCount ?? 0}${(r.result?.activityLog ?? []).length ? ` · ${r.result!.activityLog!.slice(-1)[0].type}` : ""}` : view === "nilai" ? `Nilai ${r.result?.score ?? "—"}` : r.result?.status === "Selesai" ? "Hadir" : "Belum"}
               </span>
             </div>
           ))}

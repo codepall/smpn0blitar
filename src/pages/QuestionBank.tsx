@@ -36,6 +36,9 @@ const blankPackage = (): QuestionPackage => ({
   level: "Kelas 7",
   description: "",
   createdAt: new Date().toISOString(),
+  duration: 60,
+  scoringFormat: "Standar",
+  weights: { pg: 10, pgKompleks: 10, uraian: 40, benarSalah: 25, isian: 15 },
 });
 
 const blank = (common: Common = defaultCommon, topic = "", packageId?: string): BankQuestion => ({
@@ -77,11 +80,12 @@ export default function QuestionBank() {
     if (!activePackage) return notify("Pilih paket soal dulu sebelum mengunggah.", "error");
     setBusy(true);
     try {
-      const parsed = await parseQuestionExcel(file, "Guru SMPN 0 Blitar");
-      const filled = parsed.filter((q) => q.text.trim());
-      if (filled.length === 0) return notify("Tidak ada soal yang terbaca. Periksa format template.", "error");
+      const parsed = await parseQuestionExcel(file, "Guru SMPN 0 Blitar", activePackage.scoringFormat ?? "Standar");
+      if (parsed.questions.length === 0) {
+        return notify(parsed.failed > 0 ? `Semua ${parsed.failed} baris gagal: ${parsed.errors[0] ?? "periksa format"}` : "Tidak ada soal yang terbaca. Periksa format template.", "error");
+      }
       replace("bankQuestions", [
-        ...filled.map((q) => ({
+        ...parsed.questions.map((q) => ({
           ...q,
           id: uid("bq"),
           packageId: activePackage.id,
@@ -90,7 +94,10 @@ export default function QuestionBank() {
         })),
         ...data.bankQuestions,
       ]);
-      notify(`${filled.length} soal masuk ke paket "${activePackage.name}".`);
+      notify(parsed.failed > 0
+        ? `${parsed.questions.length} soal masuk ke paket "${activePackage.name}". ${parsed.failed} baris gagal: ${parsed.errors.slice(0, 2).join("; ")}${parsed.errors.length > 2 ? "…" : ""}`
+        : `${parsed.questions.length} soal masuk ke paket "${activePackage.name}".`,
+        parsed.failed > 0 ? "error" : "success");
     } catch (error) {
       notify(error instanceof Error ? error.message : "File gagal dibaca.", "error");
     } finally {
@@ -127,6 +134,9 @@ export default function QuestionBank() {
       return notify("Kunci jawaban wajib diisi.", "error");
     }
     const selectedPackage = data.questionPackages.find((p) => p.id === editing.packageId);
+    if (selectedPackage?.scoringFormat === "IRT" && editing.type === "Uraian") {
+      return notify("Tipe Essay tidak tersedia pada paket format IRT.", "error");
+    }
     save("bankQuestions", {
       ...editing,
       id: editing.id || uid("bq"),
@@ -168,6 +178,7 @@ export default function QuestionBank() {
       options: useQuestion.options,
       answer: useQuestion.answer,
       points: useQuestion.points,
+      irtScore: useQuestion.irtScore,
     });
     notify(`Soal disalin ke "${exam?.title ?? "ujian"}".`);
     setUseQuestion(null);
@@ -177,12 +188,15 @@ export default function QuestionBank() {
     e.preventDefault();
     if (!packageEditing) return;
     if (!packageEditing.name.trim()) return notify("Nama paket wajib diisi.", "error");
+    if (!packageEditing.duration || packageEditing.duration < 1) return notify("Durasi paket minimal 1 menit.", "error");
     const saved: QuestionPackage = {
       ...packageEditing,
       id: packageEditing.id || uid("qp"),
       name: packageEditing.name.trim(),
       description: packageEditing.description.trim(),
       createdAt: packageEditing.createdAt || new Date().toISOString(),
+      duration: packageEditing.duration || 60,
+      scoringFormat: packageEditing.scoringFormat ?? "Standar",
     };
     save("questionPackages", saved);
     if (packageEditing.id) {
@@ -452,6 +466,11 @@ export default function QuestionBank() {
               <Field label="Penulis">
                 <input className="input" value={editing.author} onChange={(e) => setEditing({ ...editing, author: e.target.value })} />
               </Field>
+              {data.questionPackages.find((p) => p.id === editing.packageId)?.scoringFormat === "IRT" && (
+                <Field label="Skor IRT (1–5)">
+                  <input type="number" min={1} max={5} step={1} className="input" value={editing.irtScore ?? 1} onChange={(e) => setEditing({ ...editing, irtScore: Math.min(5, Math.max(1, Math.round(Number(e.target.value) || 1))) })} />
+                </Field>
+              )}
             </div>
 
             <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -513,6 +532,30 @@ export default function QuestionBank() {
                 </select>
               </Field>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Durasi pengerjaan (menit)">
+                <input type="number" min={1} className="input" value={packageEditing.duration ?? 60} onChange={(e) => setPackageEditing({ ...packageEditing, duration: Number(e.target.value) || 1 })} />
+              </Field>
+              <Field label="Format penilaian">
+                <select className="input" value={packageEditing.scoringFormat ?? "Standar"} onChange={(e) => setPackageEditing({ ...packageEditing, scoringFormat: e.target.value as QuestionPackage["scoringFormat"] })}>
+                  <option value="Standar">Standar (bobot per tipe / poin)</option>
+                  <option value="SNMPTN">Try Out SNMPTN/CPNS (+4 benar, -1 salah, 0 kosong)</option>
+                  <option value="IRT">IRT (skor butir 1–5)</option>
+                </select>
+              </Field>
+            </div>
+            {(packageEditing.scoringFormat ?? "Standar") === "Standar" && (
+              <Field label="Bobot tipe soal (%) — kosongkan untuk memakai poin">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {([["pg", "PG"], ["pgKompleks", "PG Multi"], ["uraian", "Essay"], ["benarSalah", "Benar/Salah"], ["isian", "Isian"]] as const).map(([key, label]) => (
+                    <label key={key} className="text-[11px] text-slate-400">
+                      {label}
+                      <input type="number" min={0} className="input mt-1 py-1.5 text-xs" value={packageEditing.weights?.[key] ?? ""} onChange={(e) => setPackageEditing({ ...packageEditing, weights: { ...packageEditing.weights, [key]: e.target.value === "" ? undefined : Number(e.target.value) } })} />
+                    </label>
+                  ))}
+                </div>
+              </Field>
+            )}
             <Field label="Keterangan (opsional)">
               <textarea className="input min-h-[70px]" value={packageEditing.description} onChange={(e) => setPackageEditing({ ...packageEditing, description: e.target.value })} placeholder="Contoh: Dipakai untuk PTS semester ganjil." />
             </Field>

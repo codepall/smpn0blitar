@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type MouseEvent } from "react";
 import {
   ArrowLeft, ArrowRight, BookOpenCheck, Building2, CheckSquare, ChevronLeft, ChevronRight,
   Eye, EyeOff, FileText, GraduationCap, Headphones, Lock, LockKeyhole, ShieldCheck,
   Square, Timer, Trophy, UserRound, Users, UserX, Bell, Settings as GearIcon,
 } from "lucide-react";
 import { portalAuth as auth } from "./firebasePortal";
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
-import { examOpen, examRemainingSeconds, examStatusNow, jakartaNow } from "../lib/examTime";
+import { examMatchesStudent, examOpen, examRemainingSeconds, examStatusNow, examTokenVisible, isExamBrowser, jakartaNow } from "../lib/examTime";
 import { finalizeExpiredExamResults, formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
@@ -23,7 +23,22 @@ const SESSION_KEY = "eujian-session";
 const ACTIVE_EXAM_KEY = "eujian-active-exam";
 const STUDENT_DOMAIN = "@murid.smpn0blitar.sch.id";
 const STAFF_DOMAIN = "@smpn0blitar.sch.id";
+const DEVICE_KEY = "eujian-device-id";
 const letters = ["A", "B", "C", "D", "E"];
+
+/** Id perangkat stabil per browser untuk proteksi single-device login. */
+const getDeviceId = () => {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = `dev-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return "dev-tanpa-penyimpanan";
+  }
+};
 
 const roleTitle: Record<Role, string> = { admin: "Admin Login", guru: "Guru Login", siswa: "Siswa Login" };
 const roleName: Record<Role, string> = { admin: "Admin", guru: "Guru", siswa: "Siswa" };
@@ -169,9 +184,20 @@ export default function Portal() {
       signOut(auth);
       return;
     }
+    const deviceId = getDeviceId();
+    if (found.activeDeviceId && found.activeDeviceId !== deviceId) {
+      setError("Akun ini sedang dipakai di perangkat lain. Keluar dari perangkat tersebut lalu masuk kembali.");
+      signOut(auth);
+      return;
+    }
+    if (found.activeDeviceId !== deviceId) {
+      const claimed = { ...found, activeDeviceId: deviceId, activeDeviceAt: new Date().toISOString() };
+      persist({ ...dataRef.current, users: dataRef.current.users.map((u) => (u.id === found.id ? claimed : u)) });
+    }
     setUser(found);
     sessionStorage.setItem(SESSION_KEY, found.id);
     sessionStorage.setItem(ROLE_KEY, role);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, data.users, role]);
 
   const chooseRole = (next: Role) => {
@@ -247,7 +273,7 @@ export default function Portal() {
   }
 
   if (user.role === "Murid") {
-    return <StudentPortal data={data} persist={persist} user={user} logout={logout} />;
+    return <StudentPortal data={data} persist={persist} user={user} logout={logout} setError={setError} />;
   }
 
   return (
@@ -435,18 +461,23 @@ function LoginForm({
 /* ------------------------------- Siswa --------------------------------- */
 
 function StudentPortal({
-  data, persist, user, logout,
+  data, persist, user, logout, setError: setLoginError,
 }: {
   data: AppData;
   persist: (d: AppData) => void;
   user: UserAccount;
   logout: () => void;
+  setError: (v: string) => void;
 }) {
   const student: Student | undefined = data.students.find((s) => s.id === user.studentId) ??
     data.students.find((s) => s.name === user.name);
   const className = data.classes.find((c) => c.id === student?.classId)?.name ?? "—";
   // Ujian yang diarsipkan diperlakukan seperti dihapus: tidak tampil di portal.
-  const visibleExams = useMemo(() => data.exams.filter((e) => !e.archived), [data.exams]);
+  // Ujian juga disembunyikan bila kelas/jenjang siswa tidak sesuai peserta ujian.
+  const visibleExams = useMemo(
+    () => data.exams.filter((e) => !e.archived && examMatchesStudent(e, student, data.classes)),
+    [data.exams, student, data.classes],
+  );
   const visibleExamIds = useMemo(() => new Set(visibleExams.map((e) => e.id)), [visibleExams]);
   const results = useMemo(
     () => data.examResults.filter((r) => r.studentId === student?.id && visibleExamIds.has(r.examId)),
@@ -473,6 +504,62 @@ function StudentPortal({
   const startedAtRef = useRef<string | null>(null);
   const [error, setError] = useState("");
   const finishingRef = useRef(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileDone, setProfileDone] = useState("");
+
+  // Perangkat lain yang mengambil alih akun langsung dikeluarkan dari sesi ini.
+  useEffect(() => {
+    const deviceId = getDeviceId();
+    if (user.activeDeviceId && user.activeDeviceId !== deviceId) {
+      setLoginError("Akun ini baru saja masuk di perangkat lain. Sesi di perangkat ini ditutup.");
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(ROLE_KEY);
+      sessionStorage.removeItem(ACTIVE_EXAM_KEY);
+      signOut(auth).catch(() => {});
+    }
+  }, [user.activeDeviceId, setLoginError]);
+
+  const submitPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProfileError("");
+    setProfileDone("");
+    if (newPassword.trim().length < 6) return setProfileError("Kata sandi baru minimal 6 karakter.");
+    if (!currentPassword) return setProfileError("Isi kata sandi saat ini.");
+    setProfileBusy(true);
+    try {
+      const email = (user.email || `${user.username ?? ""}${STUDENT_DOMAIN}`).toLowerCase();
+      const credential = auth.currentUser;
+      if (!credential) throw new Error("not-logged-in");
+      await reauthenticateWithCredential(credential, EmailAuthProvider.credential(email, currentPassword));
+      await updatePassword(credential, newPassword.trim());
+      persist({
+        ...data,
+        users: data.users.map((u) => (u.id === user.id ? { ...u, password: newPassword.trim() } : u)),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setProfileDone("Kata sandi berhasil diperbarui.");
+    } catch (err: any) {
+      const code = String(err?.code ?? "");
+      setProfileError(
+        code.includes("wrong-password") || code.includes("invalid-credential")
+          ? "Kata sandi saat ini salah."
+          : "Gagal memperbarui kata sandi. Coba keluar lalu masuk kembali.",
+      );
+    } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const examBrowserAllowed = (exam: Exam) => {
+    if (!exam.examBrowserOnly || isExamBrowser()) return true;
+    setError("Ujian ini wajib dibuka melalui aplikasi Exam Browser (Android/iOS/Safe Exam Browser). Keluar lalu masuk kembali dari aplikasi tersebut.");
+    return false;
+  };
 
   useEffect(() => {
     if (!active) return;
@@ -515,6 +602,24 @@ function StudentPortal({
   }, [data.exams, active]);
 
   const questions = active ? data.examQuestions.filter((q) => q.examId === active.id) : [];
+  const activeResult = active && student
+    ? data.examResults.find((r) => r.examId === active.id && r.studentId === student.id && r.status === "Mengerjakan")
+    : undefined;
+
+  // Catat setiap kejadian keluar-masuk layar ujian saat mode anti-curang aktif.
+  const recordExitIncident = (type: string) => {
+    if (!active || !student || !active.antiCheat || !activeResult || activeResult.blocked) return;
+    const exitCount = (activeResult.exitCount ?? 0) + 1;
+    const allowed = (active.maxExits ?? 0) + (activeResult.extraLimit ?? 0);
+    const blocked = (active.maxExits ?? 0) > 0 && exitCount > allowed;
+    const updated: ExamResult = {
+      ...activeResult,
+      exitCount,
+      blocked,
+      activityLog: [...(activeResult.activityLog ?? []), { type, at: formatJakartaDateTime() }].slice(-100),
+    };
+    persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== activeResult.id), updated] });
+  };
 
   // Jika sesi ujian masih berjalan (mis. setelah refresh atau login ulang),
   // lanjutkan pengerjaan tanpa menghapus jawaban yang sudah tersimpan.
@@ -547,6 +652,7 @@ function StudentPortal({
   }, [data, student, active]);
 
   const startExam = (exam: Exam) => {
+    if (!examBrowserAllowed(exam)) return;
     finishingRef.current = false;
     const existing = data.examResults.find((r) => r.examId === exam.id && r.studentId === student?.id && r.status === "Mengerjakan");
     const startedAt = existing?.startedAt ?? new Date().toISOString();
@@ -575,6 +681,7 @@ function StudentPortal({
 
   const openExam = (exam: Exam) => {
     setError("");
+    if (!examBrowserAllowed(exam)) return;
     const done = results.find((r) => r.examId === exam.id && r.status === "Selesai");
     if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75), showScore: exam.showResult !== false });
     if (!examOpen(exam)) return setError("Ujian belum dibuka guru.");
@@ -595,6 +702,7 @@ function StudentPortal({
     if (!found) return setError("Token ujian tidak ditemukan.");
     const done = results.find((r) => r.examId === found.id && r.status === "Selesai");
     if (done) return setLast({ title: found.title, score: done.score, passed: done.score >= (found.kkm ?? 75), showScore: found.showResult !== false });
+    if (!examBrowserAllowed(found)) return;
     if (!examOpen(found)) return setError("Ujian belum dibuka guru.");
     if (data.examQuestions.filter((q) => q.examId === found.id).length === 0) return setError("Soal ujian belum tersedia.");
     if (enteredExamIds.includes(found.id)) return setError("Ujian sudah ada di daftar ujian.");
@@ -603,6 +711,7 @@ function StudentPortal({
   };
 
   const startFromList = (exam: Exam) => {
+    if (!examBrowserAllowed(exam)) return;
     const done = results.find((r) => r.examId === exam.id && r.status === "Selesai");
     if (done) return setLast({ title: exam.title, score: done.score, passed: done.score >= (exam.kkm ?? 75), showScore: exam.showResult !== false });
     void confirmDialog({ title: `Masuk ujian ${exam.title}?`, confirmLabel: "Mulai Mengerjakan" }).then((ok) => {
@@ -652,7 +761,8 @@ function StudentPortal({
         return;
       }
     }
-    const { score } = gradeAnswers(questions, answers);
+    const pkg = data.questionPackages.find((p) => p.id === active.packageId);
+    const { score } = gradeAnswers(questions, answers, { format: pkg?.scoringFormat ?? "Standar", weights: pkg?.weights });
     const existing = data.examResults.find((r) => r.examId === active.id && r.studentId === student.id);
     const result: ExamResult = {
       id: existing?.id ?? `er${Date.now()}`,
@@ -681,6 +791,11 @@ function StudentPortal({
         setAnswer={setAnswer}
         toggleComplex={toggleComplex}
         remaining={remaining}
+        exitCount={activeResult?.exitCount ?? 0}
+        blocked={Boolean(activeResult?.blocked)}
+        maxExits={active.maxExits ?? 0}
+        extraLimit={activeResult?.extraLimit ?? 0}
+        onExitIncident={recordExitIncident}
         onSubmit={() => void finish(true)}
       />
     );
@@ -697,6 +812,7 @@ function StudentPortal({
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden rounded-full border border-[#E2E5EE] px-3 py-1 text-xs text-[#4A5163] sm:block">{user.name}</span>
+            <button onClick={() => { setProfileError(""); setProfileDone(""); setProfileOpen(true); }} className="rounded-lg border border-[#E2E5EE] px-3 py-1.5 text-xs text-[#4A5163] hover:bg-[#F1F3F8]">Profil Saya</button>
             <button onClick={logout} className="rounded-lg border border-[#E2E5EE] px-3 py-1.5 text-xs text-[#4A5163] hover:bg-[#F1F3F8]">Keluar</button>
           </div>
         </div>
@@ -745,7 +861,7 @@ function StudentPortal({
                     <div key={id} className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E5EE] bg-white p-4">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[#171A2B]">{exam.title}</p>
-                        <p className="text-xs text-[#6B7280]">{exam.subject} · {exam.duration} menit</p>
+                        <p className="text-xs text-[#6B7280]">{exam.subject} · {exam.duration} menit{examTokenVisible(exam) && exam.token ? ` · Token: ${exam.token}` : ""}</p>
                       </div>
                       <button
                         onClick={() => startFromList(exam)}
@@ -788,6 +904,38 @@ function StudentPortal({
           </div>
         </main>
 
+      <Dialog open={profileOpen} onClose={() => setProfileOpen(false)} title="Profil Saya" subtitle={`${user.name} · ${className}`}>
+        <form onSubmit={submitPassword} className="space-y-3">
+          <div className="rounded-lg border border-[#E2E5EE] bg-[#F7F8FC] px-3 py-2 text-xs text-[#4A5163]">
+            <p>NISN / Username: <b>{user.username || "—"}</b></p>
+            <p className="mt-1">Perangkat aktif: <b>{user.activeDeviceId === getDeviceId() ? "Perangkat ini" : "Perangkat lain"}</b></p>
+          </div>
+          <p className="text-sm font-bold text-[#171A2B]">Update Password</p>
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+            placeholder="Kata sandi saat ini"
+            className="w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]"
+          />
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            autoComplete="new-password"
+            placeholder="Kata sandi baru (minimal 6 karakter)"
+            className="w-full rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm outline-none focus:border-[#5B60D6]"
+          />
+          {profileError && <p className="rounded-lg bg-[#FDECEF] px-3 py-2 text-xs text-[#BE123C]">{profileError}</p>}
+          {profileDone && <p className="rounded-lg bg-[#EAF7F0] px-3 py-2 text-xs text-[#0E9F6E]">{profileDone}</p>}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setProfileOpen(false)} className="rounded-lg border border-[#E2E5EE] px-3 py-2 text-sm text-[#4A5163]">Tutup</button>
+            <button type="submit" disabled={profileBusy} className="rounded-lg bg-[#5B60D6] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{profileBusy ? "Memproses…" : "Simpan Password"}</button>
+          </div>
+        </form>
+      </Dialog>
+
       <Dialog open={!!tokenFor} onClose={() => setTokenFor(null)} title="Token ujian" subtitle={tokenFor?.title}>
         {tokenFor && (
           <form onSubmit={confirmToken} className="space-y-3">
@@ -815,7 +963,8 @@ function StudentPortal({
 /* ---------------------------- Pengerjaan ujian -------------------------- */
 
 function ExamTaker({
-  active, questions, studentId, answers, setAnswer, toggleComplex, remaining, onSubmit,
+  active, questions, studentId, answers, setAnswer, toggleComplex, remaining,
+  exitCount, blocked, maxExits, extraLimit, onExitIncident, onSubmit,
 }: {
   active: Exam;
   questions: ExamQuestion[];
@@ -824,9 +973,45 @@ function ExamTaker({
   setAnswer: (id: string, value: string) => void;
   toggleComplex: (id: string, letter: string) => void;
   remaining: number;
+  exitCount: number;
+  blocked: boolean;
+  maxExits: number;
+  extraLimit: number;
+  onExitIncident: (type: string) => void;
   onSubmit: () => void;
 }) {
   const [index, setIndex] = useState(0);
+  const incidentRef = useRef(onExitIncident);
+  incidentRef.current = onExitIncident;
+  const hiddenRef = useRef(false);
+
+  // Mode anti-curang: catat keluar aplikasi/tab dan jendela kehilangan fokus.
+  useEffect(() => {
+    if (!active.antiCheat) return;
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (!hiddenRef.current) {
+          hiddenRef.current = true;
+          incidentRef.current("keluar aplikasi/browser");
+        }
+      } else {
+        hiddenRef.current = false;
+      }
+    };
+    const onBlur = () => incidentRef.current("keluar jendela ujian");
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [active.antiCheat]);
+
+  const forbidCopy = active.forbidCopy !== false;
+  const stopCopy = (e: ClipboardEvent | MouseEvent) => {
+    if (!forbidCopy) return;
+    e.preventDefault();
+  };
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [showNotif, setShowNotif] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -855,7 +1040,24 @@ function ExamTaker({
   const canStop = remaining <= stopLimitMinutes * 60;
 
   return (
-    <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
+    <div
+      className="min-h-screen bg-[#F4F5FB] text-[#171A2B]"
+      onCopy={stopCopy}
+      onCut={stopCopy}
+      onContextMenu={forbidCopy ? stopCopy : undefined}
+      style={forbidCopy ? { userSelect: "none" } : undefined}
+    >
+      {blocked && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[#171A2B]/60 p-4">
+          <div className="max-w-md rounded-2xl border border-[#F5C2C7] bg-white p-6 text-center shadow-2xl">
+            <p className="text-base font-bold text-[#BE123C]">Batas keluar-masuk terlampaui</p>
+            <p className="mt-2 text-sm text-[#4A5163]">
+              Anda tercatat keluar-masuk layar ujian {exitCount} kali (batas {maxExits + extraLimit}). Ujian diblokir sementara.
+              Hubungi Guru/Admin untuk menambah kuota +Limit agar bisa melanjutkan.
+            </p>
+          </div>
+        </div>
+      )}
       {/* Bilah atas penuh */}
       <header className="sticky top-0 z-30 h-12 border-b border-[#E2E5EE] bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-full max-w-6xl items-center justify-end gap-4 px-4 md:px-6">

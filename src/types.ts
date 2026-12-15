@@ -187,6 +187,9 @@ export interface UserAccount {
   classIds?: string[];
   /** Id siswa untuk akun siswa. */
   studentId?: string;
+  /** Perangkat yang sedang aktif (proteksi single-device login). */
+  activeDeviceId?: string;
+  activeDeviceAt?: string;
 }
 
 /** Paket soal di bank soal. Satu paket punya satu mapel dan satu jenjang. */
@@ -198,6 +201,21 @@ export interface QuestionPackage {
   /** Tujuan atau keterangan singkat paket. */
   description: string;
   createdAt: string;
+  /** Durasi pengerjaan (menit) yang diwarisi ruang ujian dari paket ini. */
+  duration?: number;
+  /** Format penilaian paket. */
+  scoringFormat?: ScoringFormat;
+  /** Bobot persentase tiap tipe soal untuk format Standar. */
+  weights?: ScoringWeights;
+}
+
+export type ScoringFormat = "Standar" | "SNMPTN" | "IRT";
+export interface ScoringWeights {
+  pg?: number;
+  pgKompleks?: number;
+  benarSalah?: number;
+  isian?: number;
+  uraian?: number;
 }
 
 export type ExamStatus = "Draft" | "Terjadwal" | "Berlangsung" | "Selesai";
@@ -236,6 +254,17 @@ export interface Exam {
   archived?: boolean;
   /** Batas sisa waktu (menit) agar tombol Hentikan Ujian aktif. Bawaan 20. */
   stopLimitMinutes?: number;
+  /** Ruang Ujian Berulang: akses penuh 00.01–23.59 dari tanggal sampai repeatUntil. */
+  repeat?: boolean;
+  repeatUntil?: string;
+  /** Wajib dibuka dengan aplikasi Exam Browser. */
+  examBrowserOnly?: boolean;
+  /** Mode anti-curang: hitung keluar-masuk layar ujian. */
+  antiCheat?: boolean;
+  /** Batas keluar-masuk sebelum siswa diblokir. Kosong/0 berarti tanpa batas. */
+  maxExits?: number;
+  /** Cegah salin teks soal. Bawaan aktif. */
+  forbidCopy?: boolean;
 }
 
 export type QuestionType = "Pilihan Ganda" | "PG Kompleks" | "Benar/Salah" | "Isian Singkat" | "Uraian";
@@ -257,6 +286,8 @@ export interface ExamQuestion {
   answer: string;
   points: number;
   explanation?: string;
+  /** Skor per butir 1–5 untuk format IRT. */
+  irtScore?: number;
 }
 
 export interface ExamResult {
@@ -270,6 +301,14 @@ export interface ExamResult {
   startedAt?: string;
   /** Jawaban peserta, per id soal. */
   answers?: Record<string, string>;
+  /** Jumlah keluar-masuk layar ujian (mode anti-curang). */
+  exitCount?: number;
+  /** Kuota tambahan keluar-masuk dari guru/admin (+Limit). */
+  extraLimit?: number;
+  /** Siswa diblokir karena melebihi batas keluar-masuk. */
+  blocked?: boolean;
+  /** Jejak aktivitas keluar-masuk selama ujian. */
+  activityLog?: { type: string; at: string }[];
 }
 
 export interface ReportWeights {
@@ -335,6 +374,8 @@ export interface BankQuestion {
   explanation?: string;
   /** Acak urutan pilihan (opsional). */
   shuffle?: boolean;
+  /** Skor per butir 1–5 untuk format penilaian IRT. */
+  irtScore?: number;
 }
 
 export interface BookLoan {
