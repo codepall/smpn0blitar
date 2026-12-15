@@ -76,19 +76,8 @@ function AdminGate() {
         <div className="max-w-sm">
           <p className="text-sm font-semibold text-slate-100">Akun siswa tidak boleh membuka halaman pengelola.</p>
           <p className="mt-2 text-xs leading-relaxed text-slate-400">
-            Gunakan Portal E-Ujian untuk akun siswa. Sesi di tab lain tidak diubah.
+            Gunakan Portal E-Ujian untuk akun siswa.
           </p>
-          <button
-            onClick={async () => {
-              if (!(await confirmDialog({ title: "Keluar dari akun siswa ini?", confirmLabel: "Keluar", tone: "danger" }))) return;
-              signOut(auth).catch(() => {
-                /* ignore */
-              });
-            }}
-            className="mt-4 rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-200 hover:bg-white/[0.05]"
-          >
-            Keluar
-          </button>
         </div>
       </div>
     );

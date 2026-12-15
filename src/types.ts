@@ -234,6 +234,8 @@ export interface Exam {
   packageId?: string;
   /** Ujian diarsipkan: disembunyikan seperti dihapus, tetapi bisa dipulihkan. */
   archived?: boolean;
+  /** Batas sisa waktu (menit) agar tombol Hentikan Ujian aktif. Bawaan 20. */
+  stopLimitMinutes?: number;
 }
 
 export type QuestionType = "Pilihan Ganda" | "PG Kompleks" | "Benar/Salah" | "Isian Singkat" | "Uraian";

@@ -827,7 +827,8 @@ function ExamTaker({
   const goNext = () => setIndex((i) => Math.min(questions.length - 1, i + 1));
 
   const textSizeClass = textSize === "sm" ? "text-xs" : textSize === "lg" ? "text-base" : "text-sm";
-  const canStop = remaining <= 20 * 60;
+  const stopLimitMinutes = active.stopLimitMinutes ?? 20;
+  const canStop = remaining <= stopLimitMinutes * 60;
 
   return (
     <div className="min-h-screen bg-[#F4F5FB] text-[#171A2B]">
@@ -1027,7 +1028,7 @@ function ExamTaker({
             <div className="mt-4 border-t border-[#EEF0F6] pt-3">
               <button
                 disabled={!canStop}
-                title={canStop ? "Hentikan ujian" : "Tombol aktif saat sisa waktu 20 menit atau kurang"}
+                title={canStop ? "Hentikan ujian" : `Tombol aktif saat sisa waktu ${stopLimitMinutes} menit atau kurang`}
                 onClick={async () => {
                   if (await confirmDialog({
                     title: "Hentikan ujian?",

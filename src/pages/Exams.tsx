@@ -48,7 +48,7 @@ const blankExam = (): Exam => ({
   id: "", title: "", subject: "Matematika", classId: "", classIds: [], level: "Semua", type: "PTS",
   date: "", start: "07:30", end: "", duration: 90, questions: 30,
   status: "Terjadwal", token: genExamToken(), teacherId: "",
-  kkm: 75, shuffle: true, showResult: false, shuffleChoices: false, packageId: "",
+  kkm: 75, shuffle: true, showResult: false, shuffleChoices: false, packageId: "", stopLimitMinutes: 20,
 });
 
 const blankQuestion = (examId: string): ExamQuestion => ({
@@ -940,6 +940,9 @@ export default function Exams() {
               </Field>
               <Field label="Durasi (menit)">
                 <input type="number" min={10} step={5} className="input" value={editing.duration} onChange={(e) => setEditing({ ...editing, duration: Number(e.target.value) })} />
+              </Field>
+              <Field label="Batas hentikan ujian (menit)">
+                <input type="number" min={1} step={1} className="input" value={editing.stopLimitMinutes ?? 20} onChange={(e) => setEditing({ ...editing, stopLimitMinutes: Number(e.target.value) })} />
               </Field>
               <Field label="KKM">
                 <input type="number" min={0} max={100} className="input" value={editing.kkm ?? 75} onChange={(e) => setEditing({ ...editing, kkm: Number(e.target.value) })} />
