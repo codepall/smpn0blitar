@@ -502,16 +502,19 @@ function StudentPortal({
   useEffect(() => {
     if (active) return;
     if (!student) return;
+    // Hanya pulihkan otomatis setelah refresh; setelah login ulang (marker hilang)
+    // siswa melanjutkan lewat tombol "Mulai Mengerjakan" di daftar ujian.
+    // Cari hasil yang sesuai dengan ujian yang terakhir dibuka di tab ini, karena
+    // siswa bisa punya lebih dari satu ujian berstatus Mengerjakan.
+    const marker = sessionStorage.getItem(ACTIVE_EXAM_KEY);
+    if (!marker) return;
     const inProgress = data.examResults.find(
-      (r) => r.studentId === student.id && r.status === "Mengerjakan" && visibleExamIds.has(r.examId),
+      (r) => r.studentId === student.id && r.status === "Mengerjakan" && r.examId === marker && visibleExamIds.has(r.examId),
     );
     if (!inProgress) return;
     const exam = visibleExams.find((e) => e.id === inProgress.examId);
     if (!exam) return;
     if (!data.examQuestions.some((q) => q.examId === exam.id)) return;
-    // Hanya pulihkan otomatis setelah refresh; setelah login ulang (marker hilang)
-    // siswa melanjutkan lewat tombol "Mulai Mengerjakan" di daftar ujian.
-    if (sessionStorage.getItem(ACTIVE_EXAM_KEY) !== inProgress.examId) return;
     finishingRef.current = false;
     setActive(exam);
     setAnswers(inProgress.answers ?? {});
