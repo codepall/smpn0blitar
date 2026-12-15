@@ -185,12 +185,8 @@ export default function Portal() {
       return;
     }
     const deviceId = getDeviceId();
-    if (found.activeDeviceId && found.activeDeviceId !== deviceId) {
-      setError("Akun ini sedang dipakai di perangkat lain. Keluar dari perangkat tersebut lalu masuk kembali.");
-      signOut(auth);
-      return;
-    }
     if (found.activeDeviceId !== deviceId) {
+      // Login baru mengambil alih sesi; perangkat lama otomatis dikeluarkan oleh efek pemantau di bawah.
       const claimed = { ...found, activeDeviceId: deviceId, activeDeviceAt: new Date().toISOString() };
       persist({ ...dataRef.current, users: dataRef.current.users.map((u) => (u.id === found.id ? claimed : u)) });
     }
@@ -231,6 +227,13 @@ export default function Portal() {
   const logout = () => {
     void (async () => {
       if (!(await confirmDialog({ title: "Keluar dari portal E-Ujian?", confirmLabel: "Keluar", tone: "danger" }))) return;
+      const deviceId = getDeviceId();
+      persist({
+        ...dataRef.current,
+        users: dataRef.current.users.map((u) =>
+          u.id === user?.id && u.activeDeviceId === deviceId ? { ...u, activeDeviceId: undefined, activeDeviceAt: undefined } : u,
+        ),
+      });
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(ROLE_KEY);
       sessionStorage.removeItem(ACTIVE_EXAM_KEY);
