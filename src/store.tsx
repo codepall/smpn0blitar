@@ -5,6 +5,7 @@ import { auth, db } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, getDocFromServer, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { examStatusNow, jakartaNow } from "./lib/examTime";
+import { finalizeExpiredExamResults } from "./lib/examResult";
 import { mergeValue } from "./lib/mergeWrite";
 
 export const STORAGE_KEY = "smpn2-blitar-v9";
@@ -245,7 +246,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (ready) publishPublicData(data);
   }, [ready, data]);
 
-  // Ujian Terjadwal otomatis menjadi Berlangsung saat jam mulainya tiba.
+  // Status ujian mengikuti jadwal, dan jawaban yang lewat batas waktu dikumpulkan otomatis.
   useEffect(() => {
     if (!ready) return;
     const tick = () => {
@@ -259,7 +260,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           changed = true;
           return { ...e, status };
         });
-        return changed ? { ...d, exams } : d;
+        const base = changed ? { ...d, exams } : d;
+        const fixed = finalizeExpiredExamResults(base);
+        return fixed.changed ? fixed.data : base;
       });
     };
     tick();

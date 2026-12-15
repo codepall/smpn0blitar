@@ -1,8 +1,7 @@
 import type { Exam, ExamStatus } from "../types";
 
 /** Tanggal dan jam sekarang menurut zona waktu sekolah (WIB). */
-export const jakartaNow = () => {
-  const now = new Date();
+export const jakartaNow = (now = new Date()) => {
   return {
     date: now.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }),
     time: now.toLocaleTimeString("en-GB", {

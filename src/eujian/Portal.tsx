@@ -9,6 +9,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebas
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
 import { examOpen, examRemainingSeconds, examStatusNow, jakartaNow } from "../lib/examTime";
+import { finalizeExpiredExamResults, formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
 import type { AppData, Exam, ExamQuestion, ExamResult, Student, UserAccount } from "../types";
@@ -39,22 +40,6 @@ const shuffledOrder = (questionId: string, studentId: string, examId: string, n:
   }
   return arr;
 };
-const sameChoice = (a: string, b: string) =>
-  a.split("|").filter(Boolean).sort().join("|") === b.split("|").filter(Boolean).sort().join("|");
-
-const gradeAnswers = (questions: ExamQuestion[], answers: Record<string, string>) => {
-  const total = questions.reduce((a, q) => a + q.points, 0);
-  let earned = 0;
-  questions.forEach((q) => {
-    const given = (answers[q.id] ?? "").trim();
-    if (!given) return;
-    if (q.type === "PG Kompleks") { if (sameChoice(given, q.answer)) earned += q.points; return; }
-    if (q.type === "Pilihan Ganda" || q.type === "Benar/Salah") { if (given === q.answer) earned += q.points; return; }
-    if (q.type === "Isian Singkat") { if (given.toLowerCase() === q.answer.trim().toLowerCase()) earned += q.points; }
-  });
-  return { score: total ? Math.round((earned / total) * 100) : 0 };
-};
-
 const fmtClock = (s: number) =>
   `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const longDate = (iso: string) =>
@@ -97,25 +82,41 @@ export default function Portal() {
 
   useEffect(() => {
     if (!uid) return;
-    const unsub = subscribeAppData((next) => setData(next));
+    const unsub = subscribeAppData((next) => {
+      // Data apa pun yang masuk langsung dirapikan: ujian yang batas waktunya
+      // lewat harus sudah terkumpul tanpa menunggu siswa membuka ujiannya lagi.
+      const fixed = finalizeExpiredExamResults(next);
+      if (fixed.changed) {
+        setData(fixed.data);
+        saveAppData(fixed.data);
+      } else {
+        setData(next);
+      }
+    });
     return () => unsub();
   }, [uid]);
 
-  // Status ujian mengikuti jam WIB dan disimpan otomatis oleh akun pengelola.
+  // Status ujian mengikuti jam WIB; jawaban yang lewat batas waktu dikumpulkan
+  // otomatis. Bagian status ujian disimpan oleh akun pengelola.
   useEffect(() => {
-    if (!user || user.role === "Murid") return;
+    if (!user) return;
     const sync = () => {
       const now = jakartaNow();
       const d = dataRef.current;
-      let changed = false;
-      const exams = d.exams.map((e) => {
-        if (e.archived) return e;
-        const status = examStatusNow(e, now);
-        if (status === e.status) return e;
-        changed = true;
-        return { ...e, status };
-      });
-      if (changed) persist({ ...d, exams });
+      let exams = d.exams;
+      let changedExams = false;
+      if (user.role !== "Murid") {
+        exams = d.exams.map((e) => {
+          if (e.archived) return e;
+          const status = examStatusNow(e, now);
+          if (status === e.status) return e;
+          changedExams = true;
+          return { ...e, status };
+        });
+      }
+      const base = changedExams ? { ...d, exams } : d;
+      const fixed = finalizeExpiredExamResults(base);
+      if (fixed.changed || changedExams) persist(fixed.changed ? fixed.data : base);
     };
     sync();
     const timer = setInterval(sync, 5000);
@@ -489,6 +490,20 @@ function StudentPortal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, active]);
 
+  // Hasil yang sudah dikumpulkan otomatis (batas waktu lewat) langsung menutup layar ujian.
+  useEffect(() => {
+    if (!active || !student) return;
+    const done = data.examResults.find(
+      (r) => r.examId === active.id && r.studentId === student.id && r.status === "Selesai",
+    );
+    if (!done) return;
+    setLast({ title: active.title, score: done.score, passed: done.score >= (active.kkm ?? 75), showScore: active.showResult !== false });
+    setActive(null);
+    startedAtRef.current = null;
+    finishingRef.current = false;
+    sessionStorage.removeItem(ACTIVE_EXAM_KEY);
+  }, [data.examResults, active, student]);
+
   // Ujian yang diarsipkan atau dihapus saat dikerjakan langsung ditutup.
   useEffect(() => {
     if (!active) return;
@@ -645,7 +660,7 @@ function StudentPortal({
       studentId: student.id,
       score,
       status: "Selesai",
-      submittedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+      submittedAt: formatJakartaDateTime(),
       answers,
     };
     persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== result.id), result] });
