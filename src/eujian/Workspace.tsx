@@ -11,6 +11,7 @@ import type {
 } from "../types";
 import { confirmDialog } from "../lib/dialog";
 import { longDate } from "../lib/format";
+import { examStatusNow } from "../lib/examTime";
 import { downloadQuestionTemplate, parseQuestionExcel } from "../lib/questionTemplate";
 import { importStudentWorkbook } from "../lib/studentImport";
 import { Card, Dialog, IconBox } from "./kit";
@@ -270,7 +271,7 @@ function AdminDashboard({ data, go }: { data: AppData; go: (p: Page) => void }) 
             <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#EEF0F6] px-3 py-2 text-xs">
               <span className="font-semibold">{e.title}</span>
               <span className="text-[#878D9E]">{longDate(e.date)} · {e.start}</span>
-              <span className="ml-auto rounded-full bg-[#EFF0FD] px-2 py-0.5 font-medium text-[#5B60D6]">{e.status}</span>
+              <span className="ml-auto rounded-full bg-[#EFF0FD] px-2 py-0.5 font-medium text-[#5B60D6]">{examStatusNow(e)}</span>
             </div>
           ))}
           {data.exams.length === 0 && <p className="text-xs text-[#6B7280]">Belum ada ujian. Buat dari aplikasi pengelola.</p>}
@@ -788,7 +789,7 @@ function ExamRooms({ data, persist }: { data: AppData; persist: (d: AppData) => 
             <p>Durasi: {detail.duration} menit · KKM {detail.kkm ?? 75}</p>
             <p>Soal: {data.examQuestions.filter((q) => q.examId === detail.id).length}</p>
             <p>Peserta: {data.examResults.filter((r) => r.examId === detail.id).length} mengumpulkan</p>
-            <p>Status: {detail.status}</p>
+            <p>Status: {examStatusNow(detail)}</p>
           </div>
         )}
       </Dialog>
@@ -843,7 +844,7 @@ function ExamSchedule({ data }: { data: AppData }) {
               <p className="text-sm font-bold">{e.title}</p>
               <p className="text-[#6B7280]">{e.subject} · {longDate(e.date)} · {e.start}–{e.end ?? "selesai"} WIB</p>
             </div>
-            <span className="rounded-full bg-[#EFF0FD] px-2.5 py-1 font-semibold text-[#5B60D6]">{e.status}</span>
+            <span className="rounded-full bg-[#EFF0FD] px-2.5 py-1 font-semibold text-[#5B60D6]">{examStatusNow(e)}</span>
             <span className="font-mono text-[#6B7280]">{e.token}</span>
           </Card>
         ))}

@@ -262,7 +262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     };
     tick();
-    const timer = setInterval(tick, 10000);
+    const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [ready]);
 
