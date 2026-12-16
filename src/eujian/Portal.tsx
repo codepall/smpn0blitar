@@ -8,7 +8,7 @@ import { portalAuth as auth } from "./firebasePortal";
 import { EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
-import { examMatchesStudent, examOpen, examRemainingSeconds, examStatusNow, examTokenVisible, isExamBrowser, jakartaNow, shuffledQuestions } from "../lib/examTime";
+import { examMatchesStudent, examOpen, examRemainingSeconds, examResultBlocked, examStatusNow, examTokenVisible, isExamBrowser, jakartaNow, shuffledQuestions } from "../lib/examTime";
 import { finalizeExpiredExamResults, formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
@@ -636,10 +636,9 @@ function StudentPortal({
     const latestResult = latestData.examResults.find(
       (r) => r.examId === active.id && r.studentId === student.id && r.status === "Mengerjakan",
     );
-    if (!latestResult || latestResult.blocked) return;
+    if (!latestResult || examResultBlocked(latestResult, active.maxExits)) return;
     const exitCount = (latestResult.exitCount ?? 0) + 1;
-    const allowed = (active.maxExits ?? 0) + (latestResult.extraLimit ?? 0);
-    const blocked = (active.maxExits ?? 0) > 0 && exitCount > allowed;
+    const blocked = examResultBlocked({ exitCount, extraLimit: latestResult.extraLimit }, active.maxExits);
     const updated: ExamResult = {
       ...latestResult,
       exitCount,
@@ -821,7 +820,7 @@ function StudentPortal({
         toggleComplex={toggleComplex}
         remaining={remaining}
         exitCount={activeResult?.exitCount ?? 0}
-        blocked={Boolean(activeResult?.blocked)}
+        blocked={examResultBlocked(activeResult, active.maxExits)}
         maxExits={active.maxExits ?? 0}
         extraLimit={activeResult?.extraLimit ?? 0}
         onExitIncident={recordExitIncident}

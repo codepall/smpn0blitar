@@ -150,6 +150,16 @@ export const shuffledQuestions = <T extends { id: string }>(
   return arr;
 };
 
+/** True bila catatan keluar-masuk siswa melebihi batas ujian ditambah kuota +Limit. */
+export const examResultBlocked = (
+  result: { exitCount?: number; extraLimit?: number } | null | undefined,
+  maxExits: number | undefined,
+) => {
+  if (!result) return false;
+  const max = maxExits ?? 0;
+  return max > 0 && (result.exitCount ?? 0) > max + (result.extraLimit ?? 0);
+};
+
 /** Aplikasi Exam Browser dikenali dari penanda di User-Agent atau mode aplikasi mandiri. */
 export const isExamBrowser = () => {
   if (typeof navigator === "undefined") return false;

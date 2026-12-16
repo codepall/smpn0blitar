@@ -11,7 +11,7 @@ import type {
 } from "../types";
 import { confirmDialog } from "../lib/dialog";
 import { longDate } from "../lib/format";
-import { examStatusBySchedule, examStatusNow } from "../lib/examTime";
+import { examResultBlocked, examStatusBySchedule, examStatusNow } from "../lib/examTime";
 import { formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { downloadQuestionTemplate, parseQuestionExcel } from "../lib/questionTemplate";
 import { importStudentWorkbook } from "../lib/studentImport";
@@ -941,10 +941,10 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
     return data.students.filter((s) => s.status === "Aktif" && (classes.length === 0 || classes.includes(s.classId)) && (classId === "all" || s.classId === classId));
   }, [data.students, exam, classId]);
 
-  const rows = students.map((s) => ({
-    student: s,
-    result: data.examResults.find((r) => r.examId === exam?.id && r.studentId === s.id),
-  }));
+  const rows = students.map((s) => {
+    const result = data.examResults.find((r) => r.examId === exam?.id && r.studentId === s.id);
+    return { student: s, result, blocked: examResultBlocked(result, exam?.maxExits) };
+  });
 
   const exportScores = () => {
     const sheet = XLSX.utils.json_to_sheet(rows.map((r, i) => ({
@@ -1009,7 +1009,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
       examResults: data.examResults.map((r) => {
         if (r.id !== resultId) return r;
         const extraLimit = (r.extraLimit ?? 0) + 1;
-        const blocked = max > 0 && (r.exitCount ?? 0) > max + extraLimit;
+        const blocked = examResultBlocked({ exitCount: r.exitCount, extraLimit }, max);
         return { ...r, extraLimit, blocked };
       }),
     });
@@ -1086,8 +1086,8 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
                 <tr key={r.student.id} className="border-b border-[#F1F3F8] last:border-0">
                   <td className="px-4 py-3 text-center text-[#6B7280]">{i + 1}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.result?.blocked ? "bg-[#FDECEF] text-[#BE123C]" : r.result?.status === "Selesai" ? "bg-[#EAF7F0] text-[#0E9F6E]" : "bg-[#F1F3F8] text-[#6B7280]"}`}>
-                      {r.result?.blocked ? "Terblokir" : r.result?.status === "Selesai" ? "Sudah dikerjakan" : r.result?.status === "Mengerjakan" ? "Sedang mengerjakan" : "Belum dikerjakan"}
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${r.blocked ? "bg-[#FDECEF] text-[#BE123C]" : r.result?.status === "Selesai" ? "bg-[#EAF7F0] text-[#0E9F6E]" : "bg-[#F1F3F8] text-[#6B7280]"}`}>
+                      {r.blocked ? "Terblokir" : r.result?.status === "Selesai" ? "Sudah dikerjakan" : r.result?.status === "Mengerjakan" ? "Sedang mengerjakan" : "Belum dikerjakan"}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-medium">{r.student.name}</td>
@@ -1101,7 +1101,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
                       {r.result && (
                         <>
                           <button onClick={() => addLimit(r.result!.id)} className="rounded-md border border-[#D9DBF4] px-2 py-1 text-[10px] font-semibold text-[#5B60D6]" title="Tambah kuota keluar-masuk">+Limit</button>
-                          {r.result.blocked && (
+                          {r.blocked && (
                             <button onClick={() => unblock(r.result!.id)} className="rounded-md border border-[#BBE7D2] bg-[#EAF7F0] px-2 py-1 text-[10px] font-semibold text-[#047857]" title="Buka blokir siswa ini">Buka Blokir</button>
                           )}
                           {r.result.status === "Mengerjakan" && (
@@ -1127,7 +1127,7 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
           return (
             <div className="space-y-2">
               <p className="text-xs text-[#6B7280]">Nilai total: <b>{result.score}</b> · dikirim {result.submittedAt ?? "—"}</p>
-              <p className="text-xs text-[#6B7280]">Keluar-masuk: <b>{result.exitCount ?? 0}</b>{result.blocked ? " · TERBLOKIR" : ""}{result.extraLimit ? ` · +${result.extraLimit} Limit` : ""}</p>
+              <p className="text-xs text-[#6B7280]">Keluar-masuk: <b>{result.exitCount ?? 0}</b>{examResultBlocked(result, exam?.maxExits) ? " · TERBLOKIR" : ""}{result.extraLimit ? ` · +${result.extraLimit} Limit` : ""}</p>
               {(result.activityLog ?? []).length > 0 && (
                 <div className="rounded-lg border border-[#EEF0F6] p-2 text-[11px] text-[#6B7280]">
                   <p className="font-semibold text-[#4A5163]">Aktivitas keluar-masuk</p>
