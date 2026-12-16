@@ -1015,6 +1015,20 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
     });
   };
 
+  // Buka blokir siswa: kuota tambahan dinaikkan sampai mencukupi catatan keluar-masuk.
+  const unblock = (resultId: string) => {
+    const max = exam?.maxExits ?? 0;
+    persist({
+      ...data,
+      examResults: data.examResults.map((r) => {
+        if (r.id !== resultId) return r;
+        const needed = Math.max(0, (r.exitCount ?? 0) - max);
+        const extraLimit = Math.max(r.extraLimit ?? 0, needed);
+        return { ...r, extraLimit, blocked: false };
+      }),
+    });
+  };
+
   const resetOne = async (studentName: string, resultId: string) => {
     if (!(await confirmDialog({ title: `Reset ujian ${studentName}?`, message: "Nilai lama dihapus dan siswa dapat masuk kembali memakai kode ujian yang sama selama jadwal aktif.", tone: "danger", confirmLabel: "Reset" }))) return;
     persist({ ...data, examResults: data.examResults.filter((r) => r.id !== resultId) });
@@ -1087,6 +1101,9 @@ function Scores({ data, persist, onBack }: { data: AppData; persist: (d: AppData
                       {r.result && (
                         <>
                           <button onClick={() => addLimit(r.result!.id)} className="rounded-md border border-[#D9DBF4] px-2 py-1 text-[10px] font-semibold text-[#5B60D6]" title="Tambah kuota keluar-masuk">+Limit</button>
+                          {r.result.blocked && (
+                            <button onClick={() => unblock(r.result!.id)} className="rounded-md border border-[#BBE7D2] bg-[#EAF7F0] px-2 py-1 text-[10px] font-semibold text-[#047857]" title="Buka blokir siswa ini">Buka Blokir</button>
+                          )}
                           {r.result.status === "Mengerjakan" && (
                             <button onClick={() => void stopOne(r.student.name, r.result!.id)} className="rounded-md border border-[#F0DCBB] px-2 py-1 text-[10px] text-[#B45309]">Hentikan</button>
                           )}

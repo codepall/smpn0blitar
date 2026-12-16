@@ -8,7 +8,7 @@ import { portalAuth as auth } from "./firebasePortal";
 import { EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, updatePassword } from "firebase/auth";
 import { subscribeAppData, saveAppData } from "../lib/appData";
 import { confirmDialog } from "../lib/dialog";
-import { examMatchesStudent, examOpen, examRemainingSeconds, examStatusNow, examTokenVisible, isExamBrowser, jakartaNow } from "../lib/examTime";
+import { examMatchesStudent, examOpen, examRemainingSeconds, examStatusNow, examTokenVisible, isExamBrowser, jakartaNow, shuffledQuestions } from "../lib/examTime";
 import { finalizeExpiredExamResults, formatJakartaDateTime, gradeAnswers } from "../lib/examResult";
 import { seed } from "../data/seed";
 import { RichText } from "../components/RichText";
@@ -519,6 +519,8 @@ function StudentPortal({
   const [remaining, setRemaining] = useState(0);
   const [last, setLast] = useState<{ title: string; score: number; passed: boolean; showScore: boolean } | null>(null);
   const resumedRef = useRef(false);
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const startedAtRef = useRef<string | null>(null);
   const [error, setError] = useState("");
   const finishingRef = useRef(false);
@@ -620,24 +622,32 @@ function StudentPortal({
     sessionStorage.removeItem(ACTIVE_EXAM_KEY);
   }, [data.exams, active]);
 
-  const questions = active ? data.examQuestions.filter((q) => q.examId === active.id) : [];
+  const questions = active
+    ? shuffledQuestions(data.examQuestions.filter((q) => q.examId === active.id), active.id, student?.id ?? "", active.shuffle !== false)
+    : [];
   const activeResult = active && student
     ? data.examResults.find((r) => r.examId === active.id && r.studentId === student.id && r.status === "Mengerjakan")
     : undefined;
 
   // Catat setiap kejadian keluar-masuk layar ujian saat mode anti-curang aktif.
   const recordExitIncident = (type: string) => {
-    if (!active || !student || !active.antiCheat || !activeResult || activeResult.blocked) return;
-    const exitCount = (activeResult.exitCount ?? 0) + 1;
-    const allowed = (active.maxExits ?? 0) + (activeResult.extraLimit ?? 0);
+    const latestData = dataRef.current;
+    if (!active || !student || !active.antiCheat) return;
+    const latestResult = latestData.examResults.find(
+      (r) => r.examId === active.id && r.studentId === student.id && r.status === "Mengerjakan",
+    );
+    if (!latestResult || latestResult.blocked) return;
+    const exitCount = (latestResult.exitCount ?? 0) + 1;
+    const allowed = (active.maxExits ?? 0) + (latestResult.extraLimit ?? 0);
     const blocked = (active.maxExits ?? 0) > 0 && exitCount > allowed;
     const updated: ExamResult = {
-      ...activeResult,
+      ...latestResult,
       exitCount,
       blocked,
-      activityLog: [...(activeResult.activityLog ?? []), { type, at: formatJakartaDateTime() }].slice(-100),
+      activityLog: [...(latestResult.activityLog ?? []), { type, at: formatJakartaDateTime() }].slice(-100),
     };
-    persist({ ...data, examResults: [...data.examResults.filter((r) => r.id !== activeResult.id), updated] });
+    dataRef.current = { ...latestData, examResults: [...latestData.examResults.filter((r) => r.id !== latestResult.id), updated] };
+    persist(dataRef.current);
   };
 
   // Jika sesi ujian masih berjalan (mis. setelah refresh atau login ulang),
@@ -1003,21 +1013,33 @@ function ExamTaker({
   const incidentRef = useRef(onExitIncident);
   incidentRef.current = onExitIncident;
   const hiddenRef = useRef(false);
+  const lastIncidentRef = useRef(0);
 
-  // Mode anti-curang: catat keluar aplikasi/tab dan jendela kehilangan fokus.
+  // Mode anti-curang: satu kali keluar dihitung satu pelanggaran.
+  // Browser menembakkan blur dan visibilitychange berurutan untuk keluar yang sama,
+  // jadi kejadian dalam jeda 2 detik dianggap satu keluar-masuk.
   useEffect(() => {
     if (!active.antiCheat) return;
+    const fire = (type: string) => {
+      const now = Date.now();
+      if (now - lastIncidentRef.current < 2000) return;
+      lastIncidentRef.current = now;
+      incidentRef.current(type);
+    };
     const onVisibility = () => {
       if (document.hidden) {
         if (!hiddenRef.current) {
           hiddenRef.current = true;
-          incidentRef.current("keluar aplikasi/browser");
+          fire("keluar aplikasi/browser");
         }
       } else {
         hiddenRef.current = false;
       }
     };
-    const onBlur = () => incidentRef.current("keluar jendela ujian");
+    const onBlur = () => {
+      if (document.hidden || hiddenRef.current) return;
+      fire("keluar jendela ujian");
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     return () => {
@@ -1072,7 +1094,7 @@ function ExamTaker({
             <p className="text-base font-bold text-[#BE123C]">Batas keluar-masuk terlampaui</p>
             <p className="mt-2 text-sm text-[#4A5163]">
               Anda tercatat keluar-masuk layar ujian {exitCount} kali (batas {maxExits + extraLimit}). Ujian diblokir sementara.
-              Hubungi Guru/Admin untuk menambah kuota +Limit agar bisa melanjutkan.
+              Hubungi Guru/Admin untuk membuka blokir (Buka Blokir) atau menambah kuota +Limit agar bisa melanjutkan.
             </p>
           </div>
         </div>

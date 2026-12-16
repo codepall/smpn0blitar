@@ -9,7 +9,7 @@ import { PageHeader, Card, Badge, Button, Modal, SearchInput, SearchSelect, Fiel
 import * as XLSX from "xlsx";
 import { longDate } from "../lib/format";
 import { dayOfDate, goHomeTime } from "../lib/bell";
-import { examStatusBySchedule, jakartaNow } from "../lib/examTime";
+import { examStatusBySchedule, jakartaNow, shuffledQuestions } from "../lib/examTime";
 import InsertBar from "../components/InsertBar";
 import { RichText } from "../components/RichText";
 import QuestionBank from "./QuestionBank";
@@ -112,6 +112,9 @@ export default function Exams() {
   const studentById = useMemo(() => new Map(data.students.map((s) => [s.id, s])), [data.students]);
 
   const questionsOf = (examId: string) => data.examQuestions.filter((x) => x.examId === examId);
+  const takeList = takeExam
+    ? shuffledQuestions(questionsOf(takeExam.id), takeExam.id, takeStudentId, takeExam.shuffle !== false)
+    : [];
   const bankCount = (exam: Exam) => questionsOf(exam.id).length || exam.questions;
   const studentsForExam = (exam: Exam) => {
     const classes = exam.classIds && exam.classIds.length ? exam.classIds : (exam.classId ? [exam.classId] : []);
@@ -1068,7 +1071,7 @@ export default function Exams() {
             </div>
 
             <div className="flex flex-wrap gap-1.5 mb-2">
-              {questionsOf(takeExam.id).map((question, i) => (
+              {takeList.map((question, i) => (
                 <button key={question.id} type="button" onClick={() => document.getElementById(`take-q-${question.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
                   className="h-7 w-7 rounded-lg border border-white/10 text-[11px] text-slate-300 hover:bg-white/[0.05]">
                   {i + 1}
@@ -1076,7 +1079,7 @@ export default function Exams() {
               ))}
             </div>
             <div className="max-h-[52vh] overflow-y-auto space-y-3 pr-1">
-              {questionsOf(takeExam.id).map((question, i) => {
+              {takeList.map((question, i) => {
                 const given = answers[question.id] ?? "";
                 return (
                   <div key={question.id} id={`take-q-${question.id}`} className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5">
@@ -1134,7 +1137,7 @@ export default function Exams() {
                   </div>
                 );
               })}
-              {questionsOf(takeExam.id).length === 0 && (
+              {takeList.length === 0 && (
                 <EmptyState title="Bank soal kosong" description="Tambahkan soal melalui tombol Soal pada kartu ujian." />
               )}
             </div>

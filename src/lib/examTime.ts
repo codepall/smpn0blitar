@@ -127,6 +127,29 @@ export const examMatchesStudent = (
   return true;
 };
 
+/**
+ * Urutan soal yang diacak secara stabil untuk tiap siswa dan ujian.
+ * Urutan sama setiap kali dibuka/dimuat ulang, tetapi berbeda antar siswa.
+ */
+export const shuffledQuestions = <T extends { id: string }>(
+  list: T[],
+  examId: string,
+  studentId: string,
+  enabled: boolean,
+) => {
+  if (!enabled) return list;
+  const arr = [...list];
+  const seedStr = `${examId}|${studentId}|soal`;
+  let s = 0;
+  for (let i = 0; i < seedStr.length; i++) s = (s * 31 + seedStr.charCodeAt(i)) >>> 0;
+  for (let i = arr.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
+
 /** Aplikasi Exam Browser dikenali dari penanda di User-Agent atau mode aplikasi mandiri. */
 export const isExamBrowser = () => {
   if (typeof navigator === "undefined") return false;
